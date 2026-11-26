@@ -5,9 +5,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.meridian.domain.logic.DiscoverRules
 import com.meridian.domain.model.AppError
+import com.meridian.domain.model.DiscoverCompanies
 import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.DiscoverMediaType
+import com.meridian.domain.model.DiscoverSort
+import com.meridian.domain.model.DiscoverSource
 import com.meridian.domain.model.MediaRequestStatus
+import com.meridian.domain.model.MyRequest
 import com.meridian.domain.model.Outcome
 import com.meridian.domain.model.SeerrGenre
 import com.meridian.domain.model.errorOrNull
@@ -27,11 +31,31 @@ import kotlinx.coroutines.launch
 
 enum class DiscoverTab { TRENDING, MOVIES, TV, GENRES }
 
-/** One kind of title browsed by genre. A null [selected] genre shows the popular titles. */
+/**
+ * The rows of Discover. A row has one source wherever it appears, so a row shared by two tabs
+ * loads once; the tab decides only its title.
+ */
+enum class DiscoverShelfId {
+    POPULAR_MOVIES, TOP_MOVIES, UPCOMING_MOVIES, ISRAELI_MOVIES,
+    STUDIO_MARVEL, STUDIO_WARNER, STUDIO_UNIVERSAL, STUDIO_A24,
+    POPULAR_TV, TOP_TV, ISRAELI_TV,
+    NETWORK_NETFLIX, NETWORK_HBO, NETWORK_APPLE, NETWORK_DISNEY, NETWORK_PRIME,
+    GENRE_MOVIES, GENRE_TV,
+}
+
+/** A row's source and the pages loaded so far. [items] is null until the first page arrives. */
+data class DiscoverShelfState(
+    val source: DiscoverSource,
+    val items: List<DiscoverItem>? = null,
+    val page: Int = 0,
+    val totalPages: Int = 1,
+    val loadingMore: Boolean = false,
+)
+
+/** The genre chips of one kind of title. The titles themselves live in the genre shelf. */
 data class GenreBrowse(
     val genres: List<SeerrGenre>? = null,
     val selected: SeerrGenre? = null,
-    val items: List<DiscoverItem>? = null,
 )
 
 data class DiscoverUiState(
@@ -42,20 +66,18 @@ data class DiscoverUiState(
     /** Null while no search is shown. */
     val searchResults: List<DiscoverItem>? = null,
     val searchQuery: String = "",
+    /** Trending titles, which the Trending tab's hero spotlight cycles through. */
+    val trending: List<DiscoverItem>? = null,
+    val myRequests: List<MyRequest> = emptyList(),
     val recommended: List<DiscoverItem> = emptyList(),
-    val trendingMovies: List<DiscoverItem>? = null,
-    val trendingTv: List<DiscoverItem>? = null,
-    val popularMovies: List<DiscoverItem>? = null,
-    val upcomingMovies: List<DiscoverItem>? = null,
-    val popularTv: List<DiscoverItem>? = null,
-    val upcomingTv: List<DiscoverItem>? = null,
+    val shelves: Map<DiscoverShelfId, DiscoverShelfState> = emptyMap(),
     val movieBrowse: GenreBrowse = GenreBrowse(),
     val tvBrowse: GenreBrowse = GenreBrowse(),
     val genresType: DiscoverMediaType = DiscoverMediaType.MOVIE,
     val error: AppError? = null,
 )
 
-/** Browses Seerr's catalogue for the Discover screen. Shelves load in parallel as they arrive. */
+/** Browses Seerr's catalogue for the Discover screen. Rows load when their tab opens and page on demand. */
 @HiltViewModel
 class DiscoverViewModel @Inject constructor(
     observeSettings: ObserveSeerrSettingsUseCase,
@@ -78,10 +100,12 @@ class DiscoverViewModel @Inject constructor(
 
     fun selectTab(tab: DiscoverTab) {
         _state.update { it.copy(tab = tab) }
+        loadShelves(shelvesOf(tab, _state.value.genresType))
     }
 
     fun setGenresType(type: DiscoverMediaType) {
         _state.update { it.copy(genresType = type) }
+        loadShelves(shelvesOf(DiscoverTab.GENRES, type))
     }
 
     fun onQueryChange(query: String) {
@@ -114,54 +138,93 @@ class DiscoverViewModel @Inject constructor(
         _state.update { it.copy(query = "", searchResults = null, searchQuery = "") }
     }
 
-    /** Shows the titles of [genre] for [type]; a null genre goes back to the popular titles. */
+    /** Shows the titles of [genre] for [type]; a null genre shows all popular titles of that kind. */
     fun selectGenre(type: DiscoverMediaType, genre: SeerrGenre?) {
-        updateBrowse(type) { it.copy(selected = genre, items = null) }
+        updateBrowse(type) { it.copy(selected = genre) }
+        val source = if (type == DiscoverMediaType.MOVIE) {
+            DiscoverSource.Movies(genreId = genre?.id)
+        } else {
+            DiscoverSource.Shows(genreId = genre?.id)
+        }
+        openShelf(genreShelf(type), source)
+    }
+
+    /** Loads the next page of [id] when the viewer nears the end of its row. Stops at [MAX_PAGES]. */
+    fun loadMore(id: DiscoverShelfId) {
+        val shelf = _state.value.shelves[id] ?: return
+        if (shelf.items == null || shelf.loadingMore || shelf.page >= minOf(shelf.totalPages, MAX_PAGES)) return
+        val source = shelf.source
+        val next = shelf.page + 1
+        _state.update { it.withShelf(id) { s -> s.copy(loadingMore = true) } }
         viewModelScope.launch {
-            val items = if (genre == null) {
-                popularOf(type)
-            } else {
-                catalog.popular(type, genre.id).getOrNull()?.items.orEmpty()
+            val page = catalog.feed(source, next).getOrNull()
+            _state.update { state ->
+                state.withShelf(id) { current ->
+                    if (current.source != source) {
+                        current
+                    } else if (page == null) {
+                        current.copy(loadingMore = false)
+                    } else {
+                        current.copy(
+                            items = (current.items.orEmpty() + page.items).distinctBy { "${it.mediaType.wire}-${it.tmdbId}" },
+                            page = next,
+                            totalPages = page.totalPages,
+                            loadingMore = false,
+                        )
+                    }
+                }
             }
-            updateBrowse(type) { if (it.selected == genre) it.copy(items = items) else it }
+        }
+    }
+
+    /** Fetches the viewer's requests and their download progress. Called on a timer while Discover is shown. */
+    fun refreshMyRequests() {
+        viewModelScope.launch {
+            catalog.myRequests().getOrNull()?.let { requests ->
+                _state.update { it.copy(myRequests = requests) }
+            }
         }
     }
 
     private fun loadAll() {
         viewModelScope.launch {
             val result = catalog.trending()
-            val items = result.getOrNull()?.items.orEmpty()
-            _state.update {
-                it.copy(
-                    trendingMovies = items.filter { item -> item.mediaType == DiscoverMediaType.MOVIE },
-                    trendingTv = items.filter { item -> item.mediaType == DiscoverMediaType.TV },
-                    error = result.errorOrNull(),
-                )
-            }
+            _state.update { it.copy(trending = result.getOrNull()?.items.orEmpty(), error = result.errorOrNull()) }
         }
         viewModelScope.launch {
             val items = recommended().take(RECOMMENDED_COUNT)
             _state.update { it.copy(recommended = items) }
         }
-        loadShelf(DiscoverMediaType.MOVIE)
-        loadShelf(DiscoverMediaType.TV)
         loadGenres(DiscoverMediaType.MOVIE)
         loadGenres(DiscoverMediaType.TV)
+        loadShelves(shelvesOf(_state.value.tab, _state.value.genresType))
     }
 
-    private fun loadShelf(type: DiscoverMediaType) {
+    /** Opens each row of [ids] that has not been opened yet. */
+    private fun loadShelves(ids: List<DiscoverShelfId>) {
+        val current = _state.value
+        if (current.configured != true) return
+        ids.filter { current.shelves[it] == null }.forEach { openShelf(it, defaultSource(it)) }
+    }
+
+    private fun openShelf(id: DiscoverShelfId, source: DiscoverSource) {
+        _state.update { it.copy(shelves = it.shelves + (id to DiscoverShelfState(source = source))) }
         viewModelScope.launch {
-            val popular = catalog.popular(type).getOrNull()?.items.orEmpty()
-            val upcoming = catalog.upcoming(type).getOrNull()?.items.orEmpty()
-            _state.update {
-                if (type == DiscoverMediaType.MOVIE) {
-                    it.copy(popularMovies = popular, upcomingMovies = upcoming)
-                } else {
-                    it.copy(popularTv = popular, upcomingTv = upcoming)
-                }
+            val result = catalog.feed(source, 1)
+            val page = result.getOrNull()
+            _state.update { state ->
+                state.withShelf(id) { current ->
+                    if (current.source != source) {
+                        current
+                    } else {
+                        current.copy(
+                            items = page?.items.orEmpty(),
+                            page = 1,
+                            totalPages = page?.totalPages ?: 1,
+                        )
+                    }
+                }.let { if (result.errorOrNull() != null) it.copy(error = result.errorOrNull()) else it }
             }
-            // Browsing by genre starts on the popular titles, so keep them in the browse state too.
-            updateBrowse(type) { if (it.selected == null) it.copy(items = popular) else it }
         }
     }
 
@@ -172,17 +235,74 @@ class DiscoverViewModel @Inject constructor(
         }
     }
 
-    private fun popularOf(type: DiscoverMediaType): List<DiscoverItem>? =
-        if (type == DiscoverMediaType.MOVIE) _state.value.popularMovies else _state.value.popularTv
-
     private fun updateBrowse(type: DiscoverMediaType, transform: (GenreBrowse) -> GenreBrowse) {
         _state.update {
             if (type == DiscoverMediaType.MOVIE) it.copy(movieBrowse = transform(it.movieBrowse)) else it.copy(tvBrowse = transform(it.tvBrowse))
         }
     }
 
+    private fun DiscoverUiState.withShelf(id: DiscoverShelfId, transform: (DiscoverShelfState) -> DiscoverShelfState): DiscoverUiState {
+        val shelf = shelves[id] ?: return this
+        return copy(shelves = shelves + (id to transform(shelf)))
+    }
+
+    private fun genreShelf(type: DiscoverMediaType) =
+        if (type == DiscoverMediaType.MOVIE) DiscoverShelfId.GENRE_MOVIES else DiscoverShelfId.GENRE_TV
+
+    private fun shelvesOf(tab: DiscoverTab, genresType: DiscoverMediaType): List<DiscoverShelfId> = when (tab) {
+        DiscoverTab.TRENDING -> listOf(
+            DiscoverShelfId.POPULAR_MOVIES,
+            DiscoverShelfId.POPULAR_TV,
+            DiscoverShelfId.TOP_MOVIES,
+            DiscoverShelfId.TOP_TV,
+        )
+        DiscoverTab.MOVIES -> listOf(
+            DiscoverShelfId.POPULAR_MOVIES,
+            DiscoverShelfId.TOP_MOVIES,
+            DiscoverShelfId.UPCOMING_MOVIES,
+            DiscoverShelfId.ISRAELI_MOVIES,
+            DiscoverShelfId.STUDIO_MARVEL,
+            DiscoverShelfId.STUDIO_WARNER,
+            DiscoverShelfId.STUDIO_UNIVERSAL,
+            DiscoverShelfId.STUDIO_A24,
+            DiscoverShelfId.GENRE_MOVIES,
+        )
+        DiscoverTab.TV -> listOf(
+            DiscoverShelfId.POPULAR_TV,
+            DiscoverShelfId.TOP_TV,
+            DiscoverShelfId.NETWORK_NETFLIX,
+            DiscoverShelfId.NETWORK_HBO,
+            DiscoverShelfId.NETWORK_APPLE,
+            DiscoverShelfId.NETWORK_DISNEY,
+            DiscoverShelfId.NETWORK_PRIME,
+            DiscoverShelfId.ISRAELI_TV,
+            DiscoverShelfId.GENRE_TV,
+        )
+        DiscoverTab.GENRES -> listOf(genreShelf(genresType))
+    }
+
+    private fun defaultSource(id: DiscoverShelfId): DiscoverSource = when (id) {
+        DiscoverShelfId.POPULAR_MOVIES, DiscoverShelfId.GENRE_MOVIES -> DiscoverSource.Movies()
+        DiscoverShelfId.TOP_MOVIES -> DiscoverSource.Movies(sort = DiscoverSort.TOP_RATED)
+        DiscoverShelfId.UPCOMING_MOVIES -> DiscoverSource.Upcoming(DiscoverMediaType.MOVIE)
+        DiscoverShelfId.ISRAELI_MOVIES -> DiscoverSource.Language(DiscoverMediaType.MOVIE, DiscoverCompanies.HEBREW)
+        DiscoverShelfId.STUDIO_MARVEL -> DiscoverSource.Studio(DiscoverCompanies.MARVEL)
+        DiscoverShelfId.STUDIO_WARNER -> DiscoverSource.Studio(DiscoverCompanies.WARNER_BROS)
+        DiscoverShelfId.STUDIO_UNIVERSAL -> DiscoverSource.Studio(DiscoverCompanies.UNIVERSAL)
+        DiscoverShelfId.STUDIO_A24 -> DiscoverSource.Studio(DiscoverCompanies.A24)
+        DiscoverShelfId.POPULAR_TV, DiscoverShelfId.GENRE_TV -> DiscoverSource.Shows()
+        DiscoverShelfId.TOP_TV -> DiscoverSource.Shows(sort = DiscoverSort.TOP_RATED)
+        DiscoverShelfId.ISRAELI_TV -> DiscoverSource.Language(DiscoverMediaType.TV, DiscoverCompanies.HEBREW)
+        DiscoverShelfId.NETWORK_NETFLIX -> DiscoverSource.Network(DiscoverCompanies.NETFLIX)
+        DiscoverShelfId.NETWORK_HBO -> DiscoverSource.Network(DiscoverCompanies.HBO)
+        DiscoverShelfId.NETWORK_APPLE -> DiscoverSource.Network(DiscoverCompanies.APPLE_TV)
+        DiscoverShelfId.NETWORK_DISNEY -> DiscoverSource.Network(DiscoverCompanies.DISNEY)
+        DiscoverShelfId.NETWORK_PRIME -> DiscoverSource.Network(DiscoverCompanies.PRIME_VIDEO)
+    }
+
     private companion object {
         const val MIN_QUERY = 2
+        const val MAX_PAGES = 5
         const val RECOMMENDED_COUNT = 20
     }
 }

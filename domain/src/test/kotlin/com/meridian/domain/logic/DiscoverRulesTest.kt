@@ -3,9 +3,11 @@ package com.meridian.domain.logic
 import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.MediaRequestStatus
+import com.meridian.domain.model.RequestProgress
 import com.meridian.domain.model.TitleRef
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class DiscoverRulesTest {
     private fun item(id: Int, status: MediaRequestStatus = MediaRequestStatus.NONE, type: DiscoverMediaType = DiscoverMediaType.MOVIE) =
@@ -33,6 +35,28 @@ class DiscoverRulesTest {
     fun warningAppearsOnlyAboveTwoSeasons() {
         assertEquals(false, DiscoverRules.needsMultiSeasonWarning(2))
         assertEquals(true, DiscoverRules.needsMultiSeasonWarning(3))
+    }
+
+    @Test
+    fun downloadProgressIsTheShareThatArrived() {
+        assertEquals(0.25f, DiscoverRules.downloadProgress(totalBytes = 400.0, bytesLeft = 300.0))
+        assertEquals(1f, DiscoverRules.downloadProgress(totalBytes = 400.0, bytesLeft = 0.0))
+        assertNull(DiscoverRules.downloadProgress(totalBytes = 0.0, bytesLeft = 0.0))
+    }
+
+    @Test
+    fun remainingTimeNeverGoesNegative() {
+        assertEquals(600L, DiscoverRules.remainingMillis(estimatedCompletionMillis = 1_600L, nowMillis = 1_000L))
+        assertEquals(0L, DiscoverRules.remainingMillis(estimatedCompletionMillis = 500L, nowMillis = 1_000L))
+        assertNull(DiscoverRules.remainingMillis(estimatedCompletionMillis = null, nowMillis = 1_000L))
+    }
+
+    @Test
+    fun requestMediaStatusMapsToDownloadStates() {
+        assertEquals(RequestProgress.AVAILABLE, DiscoverRules.requestProgressFromSeerr(5))
+        assertEquals(RequestProgress.DOWNLOADING, DiscoverRules.requestProgressFromSeerr(3))
+        assertEquals(RequestProgress.PENDING, DiscoverRules.requestProgressFromSeerr(2))
+        assertEquals(RequestProgress.PENDING, DiscoverRules.requestProgressFromSeerr(null))
     }
 
     @Test

@@ -12,6 +12,8 @@ import com.meridian.domain.model.AppError
 import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.DiscoverPage
+import com.meridian.domain.model.DiscoverSource
+import com.meridian.domain.model.MyRequest
 import com.meridian.domain.model.Outcome
 import com.meridian.domain.model.SeerrGenre
 import com.meridian.domain.model.SeerrSettings
@@ -19,6 +21,9 @@ import com.meridian.domain.repository.SeerrRepository
 import com.meridian.domain.util.AppDispatchers
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -43,15 +48,42 @@ class SeerrRepositoryImpl @Inject constructor(
         SeerrMapper.page(trending(page))
     }
 
-    override suspend fun popular(type: DiscoverMediaType, page: Int, genreId: Int?): Outcome<DiscoverPage> = call {
-        SeerrMapper.page(
-            if (type == DiscoverMediaType.MOVIE) discoverMovies(page, genreId) else discoverTv(page, genreId),
-            type,
-        )
+    override suspend fun feed(source: DiscoverSource, page: Int): Outcome<DiscoverPage> = call {
+        when (source) {
+            is DiscoverSource.Movies -> SeerrMapper.page(discoverMovies(page, source.genreId, source.sort.wire), DiscoverMediaType.MOVIE)
+            is DiscoverSource.Shows -> SeerrMapper.page(discoverTv(page, source.genreId, source.sort.wire), DiscoverMediaType.TV)
+            is DiscoverSource.Upcoming -> SeerrMapper.page(
+                if (source.type == DiscoverMediaType.MOVIE) upcomingMovies(page) else upcomingTv(page),
+                source.type,
+            )
+            is DiscoverSource.Network -> SeerrMapper.page(tvNetwork(source.networkId, page), DiscoverMediaType.TV)
+            is DiscoverSource.Studio -> SeerrMapper.page(movieStudio(source.studioId, page), DiscoverMediaType.MOVIE)
+            is DiscoverSource.Language -> SeerrMapper.page(
+                if (source.type == DiscoverMediaType.MOVIE) movieLanguage(source.code, page) else tvLanguage(source.code, page),
+                source.type,
+            )
+        }
     }
 
-    override suspend fun upcoming(type: DiscoverMediaType, page: Int): Outcome<DiscoverPage> = call {
-        SeerrMapper.page(if (type == DiscoverMediaType.MOVIE) upcomingMovies(page) else upcomingTv(page), type)
+    override suspend fun myRequests(take: Int): Outcome<List<MyRequest>> = call {
+        val now = System.currentTimeMillis()
+        val refs = mediaRequests(take).results.mapNotNull { dto ->
+            val media = dto.media ?: return@mapNotNull null
+            val type = DiscoverMediaType.fromWire(media.mediaType) ?: return@mapNotNull null
+            val tmdbId = media.tmdbId ?: return@mapNotNull null
+            Triple(dto, type, tmdbId)
+        }
+        coroutineScope {
+            refs.map { (dto, type, tmdbId) ->
+                async {
+                    // A title that fails to load still shows its download, just without a name or poster.
+                    val details = runCatching { if (type == DiscoverMediaType.MOVIE) movie(tmdbId) else tv(tmdbId) }
+                        .getOrNull()
+                        ?.let { SeerrMapper.item(it, type) }
+                    SeerrMapper.myRequest(dto, type, tmdbId, details, now)
+                }
+            }.awaitAll()
+        }
     }
 
     override suspend fun genres(type: DiscoverMediaType): Outcome<List<SeerrGenre>> = call {

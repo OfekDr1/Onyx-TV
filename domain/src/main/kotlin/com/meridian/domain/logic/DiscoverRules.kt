@@ -2,6 +2,7 @@ package com.meridian.domain.logic
 
 import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.MediaRequestStatus
+import com.meridian.domain.model.RequestProgress
 import com.meridian.domain.model.TitleRef
 
 object DiscoverRules {
@@ -19,6 +20,23 @@ object DiscoverRules {
 
     /** Asking for more than two seasons at once risks cloud scraping and rate-limit blocks. */
     fun needsMultiSeasonWarning(selectedCount: Int): Boolean = selectedCount > 2
+
+    /** Seerr's `media.status` codes: 5 available, 3 and 4 downloading, anything else still waiting. */
+    fun requestProgressFromSeerr(code: Int?): RequestProgress = when (code) {
+        5 -> RequestProgress.AVAILABLE
+        3, 4 -> RequestProgress.DOWNLOADING
+        else -> RequestProgress.PENDING
+    }
+
+    /** Share of a download that has arrived, or null when its total size is unknown. */
+    fun downloadProgress(totalBytes: Double, bytesLeft: Double): Float? {
+        if (totalBytes <= 0.0) return null
+        return ((totalBytes - bytesLeft) / totalBytes).coerceIn(0.0, 1.0).toFloat()
+    }
+
+    /** Time from [nowMillis] until the estimated completion, never negative. */
+    fun remainingMillis(estimatedCompletionMillis: Long?, nowMillis: Long): Long? =
+        estimatedCompletionMillis?.let { (it - nowMillis).coerceAtLeast(0L) }
 
     /**
      * Merges per-title recommendation lists into one shelf. Lists are taken round-robin so one

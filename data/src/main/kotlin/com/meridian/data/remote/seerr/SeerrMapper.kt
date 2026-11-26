@@ -4,7 +4,9 @@ import com.meridian.domain.logic.DiscoverRules
 import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.DiscoverPage
+import com.meridian.domain.model.MyRequest
 import com.meridian.domain.model.TvSeason
+import java.time.OffsetDateTime
 
 /** Turns Seerr responses into domain titles. Artwork is served by TMDB at fixed sizes. */
 object SeerrMapper {
@@ -55,4 +57,35 @@ object SeerrMapper {
 
     fun page(dto: SeerrPageDto, fallbackType: DiscoverMediaType? = null): DiscoverPage =
         DiscoverPage(items(dto.results, fallbackType), dto.page, dto.totalPages)
+
+    /**
+     * A request with its download progress. [details] supplies the title and poster, which the
+     * request itself does not carry. Downloads add up to one progress figure, and the latest
+     * estimated completion sets the remaining time.
+     */
+    fun myRequest(
+        dto: SeerrMediaRequestDto,
+        mediaType: DiscoverMediaType,
+        tmdbId: Int,
+        details: DiscoverItem?,
+        nowMillis: Long,
+    ): MyRequest {
+        val media = dto.media
+        val downloads = media?.downloadStatus.orEmpty()
+        val total = downloads.sumOf { it.size ?: 0.0 }
+        val left = downloads.sumOf { it.sizeLeft ?: 0.0 }
+        val completion = downloads.mapNotNull { millisOf(it.estimatedCompletionTime) }.maxOrNull()
+        return MyRequest(
+            mediaType = mediaType,
+            tmdbId = tmdbId,
+            title = details?.title.orEmpty(),
+            posterUrl = details?.posterUrl,
+            state = DiscoverRules.requestProgressFromSeerr(media?.status ?: dto.status),
+            progress = if (downloads.isEmpty()) null else DiscoverRules.downloadProgress(total, left),
+            remainingMillis = DiscoverRules.remainingMillis(completion, nowMillis),
+        )
+    }
+
+    private fun millisOf(timestamp: String?): Long? =
+        timestamp?.let { runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }
 }

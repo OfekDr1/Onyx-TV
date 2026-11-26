@@ -6,6 +6,8 @@ import com.meridian.domain.model.AppError
 import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.DiscoverPage
+import com.meridian.domain.model.DiscoverSource
+import com.meridian.domain.model.MyRequest
 import com.meridian.domain.model.Outcome
 import com.meridian.domain.model.SeerrGenre
 import com.meridian.domain.model.SeerrSettings
@@ -60,10 +62,9 @@ class DisconnectSeerrUseCase @Inject constructor(private val seerr: SeerrReposit
 class DiscoverCatalogUseCase @Inject constructor(private val seerr: SeerrRepository) {
     suspend fun trending(page: Int = 1): Outcome<DiscoverPage> = seerr.trending(page)
 
-    suspend fun popular(type: DiscoverMediaType, genreId: Int? = null): Outcome<DiscoverPage> =
-        seerr.popular(type, 1, genreId)
+    suspend fun feed(source: DiscoverSource, page: Int): Outcome<DiscoverPage> = seerr.feed(source, page)
 
-    suspend fun upcoming(type: DiscoverMediaType): Outcome<DiscoverPage> = seerr.upcoming(type, 1)
+    suspend fun myRequests(take: Int = REQUEST_COUNT): Outcome<List<MyRequest>> = seerr.myRequests(take)
 
     suspend fun genres(type: DiscoverMediaType): Outcome<List<SeerrGenre>> = seerr.genres(type)
 
@@ -73,6 +74,10 @@ class DiscoverCatalogUseCase @Inject constructor(private val seerr: SeerrReposit
 
     suspend fun request(type: DiscoverMediaType, tmdbId: Int, seasons: List<Int> = emptyList()): Outcome<Unit> =
         seerr.request(type, tmdbId, seasons)
+
+    private companion object {
+        const val REQUEST_COUNT = 20
+    }
 }
 
 /**

@@ -2,9 +2,13 @@ package com.meridian.data.remote
 
 import com.meridian.data.remote.seerr.SeerrMapper
 import com.meridian.data.remote.seerr.SeerrMediaDto
+import com.meridian.data.remote.seerr.SeerrMediaRequestDto
 import com.meridian.data.remote.seerr.SeerrPageDto
+import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.MediaRequestStatus
+import com.meridian.domain.model.RequestProgress
+import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -91,6 +95,36 @@ class SeerrMappingTest {
             ),
             item.seasons.map { it.status },
         )
+    }
+
+    @Test
+    fun activeRequestsCombineDownloadsIntoOneProgressAndEta() {
+        val request = """
+            {"id":9,"status":2,"media":{"tmdbId":603,"mediaType":"movie","status":3,"downloadStatus":[
+              {"title":"A","size":1000,"sizeLeft":250,"status":"downloading","estimatedCompletionTime":"2026-11-26T10:14:00Z"},
+              {"title":"B","size":1000,"sizeLeft":750,"status":"downloading","estimatedCompletionTime":"2026-11-26T11:20:00Z"}
+            ]}}
+        """.trimIndent()
+        val dto = json.decodeFromString(SeerrMediaRequestDto.serializer(), request)
+        val details = DiscoverItem(DiscoverMediaType.MOVIE, 603, "The Matrix", posterUrl = "p")
+        val now = Instant.parse("2026-11-26T10:00:00Z").toEpochMilli()
+
+        val mapped = SeerrMapper.myRequest(dto, DiscoverMediaType.MOVIE, 603, details, now)
+
+        assertEquals("The Matrix", mapped.title)
+        assertEquals("p", mapped.posterUrl)
+        assertEquals(RequestProgress.DOWNLOADING, mapped.state)
+        assertEquals(0.5f, mapped.progress)
+        assertEquals(80L * 60_000L, mapped.remainingMillis)
+    }
+
+    @Test
+    fun requestWithoutDownloadsIsQueuedWithNoProgress() {
+        val dto = json.decodeFromString(SeerrMediaRequestDto.serializer(), """{"media":{"tmdbId":1,"mediaType":"tv","status":2}}""")
+        val mapped = SeerrMapper.myRequest(dto, DiscoverMediaType.TV, 1, null, 0L)
+        assertEquals(RequestProgress.PENDING, mapped.state)
+        assertNull(mapped.progress)
+        assertNull(mapped.remainingMillis)
     }
 
     @Test

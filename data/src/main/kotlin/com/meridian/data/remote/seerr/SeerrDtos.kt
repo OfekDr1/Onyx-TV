@@ -62,6 +62,38 @@ data class SeerrGenreDto(
 )
 
 @Serializable
+data class SeerrRequestPageDto(
+    @SerialName("results") val results: List<SeerrMediaRequestDto> = emptyList(),
+)
+
+/** One request in the viewer's list. Seerr only names the title by its TMDB id here. */
+@Serializable
+data class SeerrMediaRequestDto(
+    @SerialName("id") val id: Int? = null,
+    @SerialName("status") val status: Int? = null,
+    @SerialName("media") val media: SeerrRequestMediaDto? = null,
+)
+
+@Serializable
+data class SeerrRequestMediaDto(
+    @SerialName("tmdbId") val tmdbId: Int? = null,
+    @SerialName("mediaType") val mediaType: String? = null,
+    @SerialName("status") val status: Int? = null,
+    @SerialName("downloadStatus") val downloadStatus: List<SeerrDownloadDto>? = null,
+)
+
+/** One active download. Sizes are in bytes; the estimate is an ISO-8601 timestamp. */
+@Serializable
+data class SeerrDownloadDto(
+    @SerialName("title") val title: String? = null,
+    @SerialName("size") val size: Double? = null,
+    @SerialName("sizeLeft") val sizeLeft: Double? = null,
+    @SerialName("status") val status: String? = null,
+    @SerialName("timeLeft") val timeLeft: String? = null,
+    @SerialName("estimatedCompletionTime") val estimatedCompletionTime: String? = null,
+)
+
+@Serializable
 data class SeerrRequestDto(
     @SerialName("mediaType") val mediaType: String,
     @SerialName("mediaId") val mediaId: Int,

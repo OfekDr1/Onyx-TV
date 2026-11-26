@@ -3,6 +3,8 @@ package com.meridian.domain.repository
 import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.DiscoverPage
+import com.meridian.domain.model.DiscoverSource
+import com.meridian.domain.model.MyRequest
 import com.meridian.domain.model.Outcome
 import com.meridian.domain.model.SeerrGenre
 import com.meridian.domain.model.SeerrSettings
@@ -20,10 +22,11 @@ interface SeerrRepository {
 
     suspend fun trending(page: Int): Outcome<DiscoverPage>
 
-    /** Popular titles of one kind, optionally narrowed to one genre. */
-    suspend fun popular(type: DiscoverMediaType, page: Int, genreId: Int?): Outcome<DiscoverPage>
+    /** One page of a Discover row. */
+    suspend fun feed(source: DiscoverSource, page: Int): Outcome<DiscoverPage>
 
-    suspend fun upcoming(type: DiscoverMediaType, page: Int): Outcome<DiscoverPage>
+    /** The viewer's most recent requests, newest first, with their download progress. */
+    suspend fun myRequests(take: Int): Outcome<List<MyRequest>>
 
     suspend fun genres(type: DiscoverMediaType): Outcome<List<SeerrGenre>>
 

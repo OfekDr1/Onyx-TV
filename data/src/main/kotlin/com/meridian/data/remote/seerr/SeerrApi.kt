@@ -24,16 +24,43 @@ interface SeerrApi {
     suspend fun trending(@Query("page") page: Int): SeerrPageDto
 
     @GET("api/v1/discover/movies")
-    suspend fun discoverMovies(@Query("page") page: Int, @Query("genre") genre: Int? = null): SeerrPageDto
+    suspend fun discoverMovies(
+        @Query("page") page: Int,
+        @Query("genre") genre: Int? = null,
+        @Query("sortBy") sortBy: String? = null,
+    ): SeerrPageDto
 
     @GET("api/v1/discover/tv")
-    suspend fun discoverTv(@Query("page") page: Int, @Query("genre") genre: Int? = null): SeerrPageDto
+    suspend fun discoverTv(
+        @Query("page") page: Int,
+        @Query("genre") genre: Int? = null,
+        @Query("sortBy") sortBy: String? = null,
+    ): SeerrPageDto
 
     @GET("api/v1/discover/movies/upcoming")
     suspend fun upcomingMovies(@Query("page") page: Int): SeerrPageDto
 
     @GET("api/v1/discover/tv/upcoming")
     suspend fun upcomingTv(@Query("page") page: Int): SeerrPageDto
+
+    @GET("api/v1/discover/tv/network/{networkId}")
+    suspend fun tvNetwork(@Path("networkId") networkId: Int, @Query("page") page: Int): SeerrPageDto
+
+    @GET("api/v1/discover/movies/studio/{studioId}")
+    suspend fun movieStudio(@Path("studioId") studioId: Int, @Query("page") page: Int): SeerrPageDto
+
+    @GET("api/v1/discover/movies/language/{language}")
+    suspend fun movieLanguage(@Path("language") language: String, @Query("page") page: Int): SeerrPageDto
+
+    @GET("api/v1/discover/tv/language/{language}")
+    suspend fun tvLanguage(@Path("language") language: String, @Query("page") page: Int): SeerrPageDto
+
+    @GET("api/v1/request")
+    suspend fun mediaRequests(
+        @Query("take") take: Int,
+        @Query("skip") skip: Int = 0,
+        @Query("sort") sort: String = "added",
+    ): SeerrRequestPageDto
 
     @GET("api/v1/genres/movie")
     suspend fun movieGenres(): List<SeerrGenreDto>
