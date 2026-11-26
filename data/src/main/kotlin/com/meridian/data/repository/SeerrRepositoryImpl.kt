@@ -1,5 +1,6 @@
 package com.meridian.data.repository
 
+import android.util.Log
 import com.meridian.data.common.AppException
 import com.meridian.data.common.httpError
 import com.meridian.data.common.outcomeOf
@@ -91,14 +92,16 @@ class SeerrRepositoryImpl @Inject constructor(
                     val detail = runCatching { if (type == DiscoverMediaType.MOVIE) movie(tmdbId, language) else tv(tmdbId, language) }
                         .getOrNull()
                     val details = detail?.let { SeerrMapper.item(it, type, now) }
-                    SeerrMapper.myRequest(
-                        dto,
-                        type,
-                        tmdbId,
-                        details,
-                        now,
-                        detailDownloads = SeerrMapper.downloadsOf(detail?.mediaInfo),
+                    val detailDownloads = SeerrMapper.downloadsOf(detail?.mediaInfo)
+                    val mapped = SeerrMapper.myRequest(dto, type, tmdbId, details, now, detailDownloads)
+                    val active = SeerrMapper.requestDownloads(dto, detailDownloads)
+                    Log.d(
+                        "SeerrETA",
+                        "tmdbId=$tmdbId status=${mapped.state} downloads.size=${active.size} " +
+                            "timeLeft=${active.map { it.timeLeft }} " +
+                            "estimatedCompletionTime=${active.map { it.estimatedCompletionTime }}",
                     )
+                    mapped
                 }
             }.awaitAll()
         }
@@ -200,9 +203,14 @@ class SeerrRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun deleteMediaFile(mediaId: Int): Outcome<Unit> = call {
+        val response = deleteMediaFile(mediaId)
+        if (!response.isSuccessful) throw AppException(httpError(response.code()))
+    }
+
     override suspend fun deleteMedia(mediaId: Int): Outcome<Unit> = call {
         val response = deleteMedia(mediaId)
-        if (!response.isSuccessful) throw AppException(httpError(response.code()))
+        if (!response.isSuccessful && response.code() != HTTP_NOT_FOUND) throw AppException(httpError(response.code()))
     }
 
     /** Seerr's `language` for titles: Hebrew when the app runs in Hebrew, English otherwise. */
@@ -220,3 +228,5 @@ class SeerrRepositoryImpl @Inject constructor(
         }
     }
 }
+
+private const val HTTP_NOT_FOUND = 404

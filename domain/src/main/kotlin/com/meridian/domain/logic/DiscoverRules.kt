@@ -32,13 +32,15 @@ object DiscoverRules {
         requestIds.isNotEmpty() || (mediaId != null && status != MediaRequestStatus.NONE)
 
     /**
-     * Seerr's `media.status` codes: 5 available, 3 and 4 downloading, anything else still waiting.
-     * A processing title with no download yet is being searched for on the indexers.
+     * Seerr's `media.status` codes: 5 available, otherwise a title with any active download is
+     * downloading. Without downloads, 4 is downloading, 3 is processing and still being searched
+     * for on the indexers, and anything else is waiting.
      */
-    fun requestProgressFromSeerr(code: Int?, hasDownloads: Boolean = true): RequestProgress = when (code) {
-        5 -> RequestProgress.AVAILABLE
-        3 -> if (hasDownloads) RequestProgress.DOWNLOADING else RequestProgress.SEARCHING
-        4 -> RequestProgress.DOWNLOADING
+    fun requestProgressFromSeerr(code: Int?, hasDownloads: Boolean = false): RequestProgress = when {
+        code == 5 -> RequestProgress.AVAILABLE
+        hasDownloads -> RequestProgress.DOWNLOADING
+        code == 4 -> RequestProgress.DOWNLOADING
+        code == 3 -> RequestProgress.SEARCHING
         else -> RequestProgress.PENDING
     }
 

@@ -98,7 +98,15 @@ class DiscoverCatalogUseCase @Inject constructor(private val seerr: SeerrReposit
 
     suspend fun cancel(requestIds: List<Int>): Outcome<Unit> = seerr.cancel(requestIds)
 
-    suspend fun deleteMedia(mediaId: Int): Outcome<Unit> = seerr.deleteMedia(mediaId)
+    /**
+     * Removes the title from Radarr or Sonarr first, which needs Seerr's media record, then clears that record.
+     * Stops at the first failure.
+     */
+    suspend fun deleteFromArr(mediaId: Int): Outcome<Unit> {
+        val removed = seerr.deleteMediaFile(mediaId)
+        if (removed is Outcome.Err) return removed
+        return seerr.deleteMedia(mediaId)
+    }
 
     private companion object {
         const val REQUEST_COUNT = 20

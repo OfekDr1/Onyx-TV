@@ -477,7 +477,7 @@ class SeerrDetailViewModel @Inject constructor(
         _state.update { it.copy(confirmingCancel = false, cancelling = true, requestError = null) }
         viewModelScope.launch {
             val error = catalog.cancel(ids).errorOrNull()
-                ?: mediaId?.let { catalog.deleteMedia(it).errorOrNull() }
+                ?: mediaId?.let { catalog.deleteFromArr(it).errorOrNull() }
             _state.update { state ->
                 state.copy(
                     cancelling = false,

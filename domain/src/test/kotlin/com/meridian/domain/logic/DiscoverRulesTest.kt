@@ -98,7 +98,9 @@ class DiscoverRulesTest {
     @Test
     fun requestMediaStatusMapsToDownloadStates() {
         assertEquals(RequestProgress.AVAILABLE, DiscoverRules.requestProgressFromSeerr(5))
-        assertEquals(RequestProgress.DOWNLOADING, DiscoverRules.requestProgressFromSeerr(3))
+        assertEquals(RequestProgress.DOWNLOADING, DiscoverRules.requestProgressFromSeerr(3, hasDownloads = true))
+        assertEquals(RequestProgress.DOWNLOADING, DiscoverRules.requestProgressFromSeerr(2, hasDownloads = true))
+        assertEquals(RequestProgress.SEARCHING, DiscoverRules.requestProgressFromSeerr(3))
         assertEquals(RequestProgress.PENDING, DiscoverRules.requestProgressFromSeerr(2))
         assertEquals(RequestProgress.PENDING, DiscoverRules.requestProgressFromSeerr(null))
     }

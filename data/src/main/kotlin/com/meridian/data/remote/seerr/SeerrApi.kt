@@ -139,6 +139,9 @@ interface SeerrApi {
     @DELETE("api/v1/request/{requestId}")
     suspend fun deleteRequest(@Path("requestId") requestId: Int): Response<Unit>
 
+    @DELETE("api/v1/media/{mediaId}/file")
+    suspend fun deleteMediaFile(@Path("mediaId") mediaId: Int): Response<Unit>
+
     @DELETE("api/v1/media/{mediaId}")
     suspend fun deleteMedia(@Path("mediaId") mediaId: Int): Response<Unit>
 }

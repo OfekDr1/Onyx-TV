@@ -34,9 +34,19 @@ data class DiscoverItem(
     /** Ids of the viewer's requests for this title that are still pending or approved. */
     val requestIds: List<Int> = emptyList(),
     /** The title's active downloads, when Seerr reports any. */
+    val downloads: List<ActiveDownload> = emptyList(),
+    /** The downloads as one figure. Null when nothing is downloading or nothing is known. */
     val download: DownloadStatus? = null,
     /** Seerr's internal id of the title's media record. Radarr or Sonarr hold the title under it. Null when Seerr has no record. */
     val mediaId: Int? = null,
+)
+
+/** One download Radarr or Sonarr reports for a title. Sizes are in bytes; [estimatedCompletionMillis] is an epoch time. */
+data class ActiveDownload(
+    val size: Double? = null,
+    val sizeLeft: Double? = null,
+    val timeLeft: String? = null,
+    val estimatedCompletionMillis: Long? = null,
 )
 
 /** How far the active downloads of a title have got. Either part may be unknown. */

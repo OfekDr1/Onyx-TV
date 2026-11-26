@@ -1,6 +1,7 @@
 package com.meridian.data.remote.seerr
 
 import com.meridian.domain.logic.DiscoverRules
+import com.meridian.domain.model.ActiveDownload
 import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.DiscoverPage
@@ -24,6 +25,7 @@ object SeerrMapper {
         val type = DiscoverMediaType.fromWire(dto.mediaType) ?: fallbackType ?: return null
         val tmdbId = dto.id ?: return null
         val info = dto.mediaInfo
+        val downloads = activeDownloads(downloadsOf(info))
         return DiscoverItem(
             mediaType = type,
             tmdbId = tmdbId,
@@ -41,7 +43,8 @@ object SeerrMapper {
             requestIds = info?.requests.orEmpty()
                 .filter { DiscoverRules.isActiveRequest(it.status) }
                 .mapNotNull { it.id },
-            download = download(downloadsOf(info), nowMillis),
+            downloads = downloads,
+            download = download(downloads, nowMillis),
             mediaId = info?.id,
         )
     }
@@ -49,6 +52,22 @@ object SeerrMapper {
     /** Every download Seerr lists for a title, in 1080p and 4K. */
     fun downloadsOf(info: SeerrMediaInfoDto?): List<SeerrDownloadDto> =
         info?.downloadStatus.orEmpty() + info?.downloadStatus4k.orEmpty()
+
+    /** The request's own downloads when it lists any, otherwise the title's downloads from its detail call. */
+    fun requestDownloads(dto: SeerrMediaRequestDto, detailDownloads: List<SeerrDownloadDto>): List<SeerrDownloadDto> {
+        val media = dto.media
+        val own = media?.downloadStatus.orEmpty() + media?.downloadStatus4k.orEmpty()
+        return own.ifEmpty { detailDownloads }
+    }
+
+    fun activeDownloads(dtos: List<SeerrDownloadDto>): List<ActiveDownload> = dtos.map {
+        ActiveDownload(
+            size = it.size,
+            sizeLeft = it.sizeLeft,
+            timeLeft = it.timeLeft,
+            estimatedCompletionMillis = millisOf(it.estimatedCompletionTime),
+        )
+    }
 
     /** A Radarr or Sonarr server with its profiles and root folders. Entries without an id are left out. */
     fun server(dto: SeerrServiceDto): SeerrServer = SeerrServer(
@@ -119,16 +138,14 @@ object SeerrMapper {
         nowMillis: Long,
         detailDownloads: List<SeerrDownloadDto> = emptyList(),
     ): MyRequest {
-        val media = dto.media
-        val downloads = media?.downloadStatus.orEmpty() + media?.downloadStatus4k.orEmpty()
-        val active = downloads.ifEmpty { detailDownloads }
-        val download = download(active, nowMillis)
+        val active = requestDownloads(dto, detailDownloads)
+        val download = download(activeDownloads(active), nowMillis)
         return MyRequest(
             mediaType = mediaType,
             tmdbId = tmdbId,
             title = details?.title.orEmpty(),
             posterUrl = details?.posterUrl,
-            state = DiscoverRules.requestProgressFromSeerr(media?.status ?: dto.status, hasDownloads = active.isNotEmpty()),
+            state = DiscoverRules.requestProgressFromSeerr(dto.media?.status ?: dto.status, hasDownloads = active.isNotEmpty()),
             progress = download?.progress,
             remainingMillis = download?.remainingMillis,
         )
@@ -139,14 +156,14 @@ object SeerrMapper {
      * left are both known, so a missing size cannot read as a finished file. The time left is the
      * longest of the downloads' own estimates. Null when nothing is downloading or nothing is known.
      */
-    fun download(downloads: List<SeerrDownloadDto>, nowMillis: Long): DownloadStatus? {
+    fun download(downloads: List<ActiveDownload>, nowMillis: Long): DownloadStatus? {
         val sized = downloads.filter { (it.size?.toLong() ?: 0L) > 0L && it.sizeLeft != null }
         val progress = DiscoverRules.downloadProgress(
             totalBytes = sized.sumOf { it.size?.toLong() ?: 0L }.toDouble(),
             bytesLeft = sized.sumOf { it.sizeLeft?.toLong() ?: 0L }.toDouble(),
         )
         val remaining = downloads.mapNotNull {
-            DiscoverRules.downloadRemainingMillis(millisOf(it.estimatedCompletionTime), it.timeLeft, nowMillis)
+            DiscoverRules.downloadRemainingMillis(it.estimatedCompletionMillis, it.timeLeft, nowMillis)
         }.maxOrNull()
         return if (progress == null && remaining == null) null else DownloadStatus(progress, remaining)
     }
