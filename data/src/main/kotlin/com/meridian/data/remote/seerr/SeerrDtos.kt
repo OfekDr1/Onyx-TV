@@ -30,11 +30,28 @@ data class SeerrMediaDto(
     @SerialName("voteAverage") val voteAverage: Float? = null,
     @SerialName("genreIds") val genreIds: List<Int>? = null,
     @SerialName("genres") val genres: List<SeerrGenreDto>? = null,
+    @SerialName("seasons") val seasons: List<SeerrSeasonDto>? = null,
     @SerialName("mediaInfo") val mediaInfo: SeerrMediaInfoDto? = null,
 )
 
 @Serializable
+data class SeerrSeasonDto(
+    @SerialName("seasonNumber") val seasonNumber: Int = 0,
+    @SerialName("name") val name: String? = null,
+    @SerialName("episodeCount") val episodeCount: Int? = null,
+    @SerialName("airDate") val airDate: String? = null,
+)
+
+@Serializable
 data class SeerrMediaInfoDto(
+    @SerialName("status") val status: Int? = null,
+    @SerialName("seasons") val seasons: List<SeerrSeasonStatusDto>? = null,
+)
+
+/** Seerr's own record of one season: its number and availability code. */
+@Serializable
+data class SeerrSeasonStatusDto(
+    @SerialName("seasonNumber") val seasonNumber: Int = 0,
     @SerialName("status") val status: Int? = null,
 )
 
@@ -48,4 +65,5 @@ data class SeerrGenreDto(
 data class SeerrRequestDto(
     @SerialName("mediaType") val mediaType: String,
     @SerialName("mediaId") val mediaId: Int,
+    @SerialName("seasons") val seasons: List<Int>? = null,
 )

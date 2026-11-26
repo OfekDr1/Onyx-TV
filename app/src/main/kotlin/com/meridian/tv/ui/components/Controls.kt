@@ -140,11 +140,13 @@ fun FocusCard(
     color: Color = Palette.Surface,
     focusedColor: Color = Palette.SurfaceBright,
     focusedScale: Float = 1.05f,
+    enabled: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Surface(
         onClick = onClick,
         modifier = modifier,
+        enabled = enabled,
         onLongClick = onLongClick,
         shape = ClickableSurfaceDefaults.shape(shape),
         colors = ClickableSurfaceDefaults.colors(

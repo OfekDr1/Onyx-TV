@@ -13,6 +13,13 @@ object DiscoverRules {
         else -> MediaRequestStatus.NONE
     }
 
+    /** Seasons Seerr does not fully have yet can be requested; available and requested ones cannot. */
+    fun isSeasonRequestable(status: MediaRequestStatus): Boolean =
+        status == MediaRequestStatus.NONE || status == MediaRequestStatus.PARTIALLY_AVAILABLE
+
+    /** Asking for more than two seasons at once risks cloud scraping and rate-limit blocks. */
+    fun needsMultiSeasonWarning(selectedCount: Int): Boolean = selectedCount > 2
+
     /**
      * Merges per-title recommendation lists into one shelf. Lists are taken round-robin so one
      * seed title cannot fill the shelf; titles already watched and titles already available are

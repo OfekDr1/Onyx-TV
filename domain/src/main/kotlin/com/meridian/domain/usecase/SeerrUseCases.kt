@@ -71,7 +71,8 @@ class DiscoverCatalogUseCase @Inject constructor(private val seerr: SeerrReposit
 
     suspend fun details(type: DiscoverMediaType, tmdbId: Int): Outcome<DiscoverItem> = seerr.details(type, tmdbId)
 
-    suspend fun request(type: DiscoverMediaType, tmdbId: Int): Outcome<Unit> = seerr.request(type, tmdbId)
+    suspend fun request(type: DiscoverMediaType, tmdbId: Int, seasons: List<Int> = emptyList()): Outcome<Unit> =
+        seerr.request(type, tmdbId, seasons)
 }
 
 /**

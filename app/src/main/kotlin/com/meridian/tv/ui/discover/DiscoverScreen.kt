@@ -58,8 +58,8 @@ import com.meridian.tv.ui.util.errorText
 
 private val CardWidth = 150.dp
 private val CardHeight = 225.dp
-private val StatusBlue = Color(0xFF2563EB)
-private val StatusAmber = Color(0xFFF59E0B)
+internal val StatusBlue = Color(0xFF2563EB)
+internal val StatusAmber = Color(0xFFF59E0B)
 
 /**
  * Seerr's catalogue, split by kind so the screen stays calm: trending on one tab, movies and

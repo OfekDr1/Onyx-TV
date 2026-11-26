@@ -22,6 +22,20 @@ class DiscoverRulesTest {
     }
 
     @Test
+    fun onlyNotRequestedAndPartialSeasonsCanBeRequested() {
+        assertEquals(true, DiscoverRules.isSeasonRequestable(MediaRequestStatus.NONE))
+        assertEquals(true, DiscoverRules.isSeasonRequestable(MediaRequestStatus.PARTIALLY_AVAILABLE))
+        assertEquals(false, DiscoverRules.isSeasonRequestable(MediaRequestStatus.AVAILABLE))
+        assertEquals(false, DiscoverRules.isSeasonRequestable(MediaRequestStatus.REQUESTED))
+    }
+
+    @Test
+    fun warningAppearsOnlyAboveTwoSeasons() {
+        assertEquals(false, DiscoverRules.needsMultiSeasonWarning(2))
+        assertEquals(true, DiscoverRules.needsMultiSeasonWarning(3))
+    }
+
+    @Test
     fun recommendationsInterleaveSeedsAndDropWatchedAndAvailable() {
         val first = listOf(item(1), item(2, MediaRequestStatus.AVAILABLE), item(3))
         val second = listOf(item(4), item(1), item(5))

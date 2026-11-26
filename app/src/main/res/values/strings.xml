@@ -51,7 +51,15 @@
     <string name="seerr_request_movie">Request Movie</string>
     <string name="seerr_request_sent">Request sent to Seerr.</string>
     <string name="seerr_request_failed">Request failed: %1$s</string>
-    <string name="seerr_tv_later">Requesting TV shows, with season selection, is coming in a later update.</string>
+    <string name="seerr_seasons">Seasons</string>
+    <string name="seerr_season_number">Season %1$d</string>
+    <string name="seerr_season_episodes">%1$d episodes</string>
+    <string name="seerr_status_none">Not requested</string>
+    <string name="seerr_request_seasons">Request Selected Seasons (%1$d)</string>
+    <string name="seerr_multi_warning_title">Multiple Seasons Warning</string>
+    <string name="seerr_multi_warning_message">Requesting more than 2 seasons at once may trigger cloud scraping / rate-limit blocks. It is recommended to download season by season. Are you sure you want to continue?</string>
+    <string name="seerr_multi_warning_cancel">Cancel</string>
+    <string name="seerr_multi_warning_continue">Continue Anyway</string>
     <string name="nav_search">Search</string>
     <string name="nav_settings">Settings</string>
 

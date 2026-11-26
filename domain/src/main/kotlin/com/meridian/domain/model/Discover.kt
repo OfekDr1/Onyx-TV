@@ -25,6 +25,17 @@ data class DiscoverItem(
     val backdropUrl: String? = null,
     val status: MediaRequestStatus = MediaRequestStatus.NONE,
     val genreIds: List<Int> = emptyList(),
+    /** A show's regular seasons, Specials excluded. Empty for movies. */
+    val seasons: List<TvSeason> = emptyList(),
+)
+
+/** One regular season of a show and how much of it Seerr already has. */
+data class TvSeason(
+    val seasonNumber: Int,
+    val name: String,
+    val episodeCount: Int,
+    val airDate: String? = null,
+    val status: MediaRequestStatus = MediaRequestStatus.NONE,
 )
 
 data class DiscoverPage(val items: List<DiscoverItem>, val page: Int, val totalPages: Int)

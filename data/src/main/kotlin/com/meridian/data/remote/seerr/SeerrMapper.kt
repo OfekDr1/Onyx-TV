@@ -4,6 +4,7 @@ import com.meridian.domain.logic.DiscoverRules
 import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.DiscoverPage
+import com.meridian.domain.model.TvSeason
 
 /** Turns Seerr responses into domain titles. Artwork is served by TMDB at fixed sizes. */
 object SeerrMapper {
@@ -25,7 +26,28 @@ object SeerrMapper {
             backdropUrl = dto.backdropPath?.let { BACKDROP_BASE + it },
             status = DiscoverRules.statusFromSeerr(dto.mediaInfo?.status),
             genreIds = dto.genreIds ?: dto.genres?.map { it.id }.orEmpty(),
+            seasons = seasons(dto),
         )
+    }
+
+    /**
+     * Regular seasons only (Specials, number 0, are left out). Names, episode counts and air dates
+     * come from the show's season list; each season's availability comes from `mediaInfo.seasons`.
+     */
+    private fun seasons(dto: SeerrMediaDto): List<TvSeason> {
+        val statuses = dto.mediaInfo?.seasons.orEmpty().associate { it.seasonNumber to it.status }
+        return dto.seasons.orEmpty()
+            .filter { it.seasonNumber >= 1 }
+            .sortedBy { it.seasonNumber }
+            .map {
+                TvSeason(
+                    seasonNumber = it.seasonNumber,
+                    name = it.name.orEmpty(),
+                    episodeCount = it.episodeCount ?: 0,
+                    airDate = it.airDate?.takeIf { date -> date.isNotBlank() },
+                    status = DiscoverRules.statusFromSeerr(statuses[it.seasonNumber]),
+                )
+            }
     }
 
     fun items(dtos: List<SeerrMediaDto>, fallbackType: DiscoverMediaType? = null): List<DiscoverItem> =

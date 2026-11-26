@@ -72,8 +72,9 @@ class SeerrRepositoryImpl @Inject constructor(
         SeerrMapper.items(page.results, type)
     }
 
-    override suspend fun request(type: DiscoverMediaType, tmdbId: Int): Outcome<Unit> = call {
-        val response = createRequest(SeerrRequestDto(type.wire, tmdbId))
+    override suspend fun request(type: DiscoverMediaType, tmdbId: Int, seasons: List<Int>): Outcome<Unit> = call {
+        val body = SeerrRequestDto(type.wire, tmdbId, seasons.takeIf { type == DiscoverMediaType.TV })
+        val response = createRequest(body)
         if (!response.isSuccessful) throw AppException(httpError(response.code()))
     }
 

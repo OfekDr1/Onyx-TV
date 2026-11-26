@@ -33,5 +33,6 @@ interface SeerrRepository {
 
     suspend fun recommendations(type: DiscoverMediaType, tmdbId: Int): Outcome<List<DiscoverItem>>
 
-    suspend fun request(type: DiscoverMediaType, tmdbId: Int): Outcome<Unit>
+    /** Requests a title. For shows, [seasons] names the season numbers to request. */
+    suspend fun request(type: DiscoverMediaType, tmdbId: Int, seasons: List<Int> = emptyList()): Outcome<Unit>
 }

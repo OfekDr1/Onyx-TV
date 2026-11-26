@@ -3,6 +3,7 @@ package com.meridian.tv.ui.discover
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.meridian.domain.logic.DiscoverRules
 import com.meridian.domain.model.AppError
 import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.DiscoverMediaType
@@ -194,6 +195,8 @@ data class SeerrDetailUiState(
     val requesting: Boolean = false,
     val requested: Boolean = false,
     val requestError: AppError? = null,
+    val selectedSeasons: Set<Int> = emptySet(),
+    val confirmingSeasons: Boolean = false,
 )
 
 @HiltViewModel
@@ -216,7 +219,7 @@ class SeerrDetailViewModel @Inject constructor(
         }
     }
 
-    /** Only movies can be requested here; show requests arrive with the season selector. */
+    /** Only movies can be requested here; shows request the seasons picked in the selector. */
     fun requestMovie() {
         val current = _state.value
         if (current.requesting || current.requested || type != DiscoverMediaType.MOVIE) return
@@ -225,6 +228,64 @@ class SeerrDetailViewModel @Inject constructor(
             when (val result = catalog.request(type, tmdbId)) {
                 is Outcome.Ok -> _state.update {
                     it.copy(requesting = false, requested = true, item = it.item?.copy(status = MediaRequestStatus.REQUESTED))
+                }
+                is Outcome.Err -> _state.update { it.copy(requesting = false, requestError = result.error) }
+            }
+        }
+    }
+
+    fun toggleSeason(seasonNumber: Int) {
+        _state.update { state ->
+            val season = state.item?.seasons?.firstOrNull { it.seasonNumber == seasonNumber } ?: return@update state
+            if (state.requesting || !DiscoverRules.isSeasonRequestable(season.status)) return@update state
+            val selected = if (seasonNumber in state.selectedSeasons) {
+                state.selectedSeasons - seasonNumber
+            } else {
+                state.selectedSeasons + seasonNumber
+            }
+            state.copy(selectedSeasons = selected)
+        }
+    }
+
+    /** Sends the selected seasons, or asks first when more than two are selected. */
+    fun requestSelectedSeasons() {
+        val current = _state.value
+        if (current.requesting || current.selectedSeasons.isEmpty() || type != DiscoverMediaType.TV) return
+        if (DiscoverRules.needsMultiSeasonWarning(current.selectedSeasons.size)) {
+            _state.update { it.copy(confirmingSeasons = true) }
+        } else {
+            submitSeasons()
+        }
+    }
+
+    fun dismissSeasonWarning() {
+        _state.update { it.copy(confirmingSeasons = false) }
+    }
+
+    fun confirmSeasonWarning() {
+        _state.update { it.copy(confirmingSeasons = false) }
+        submitSeasons()
+    }
+
+    private fun submitSeasons() {
+        val seasons = _state.value.selectedSeasons.sorted()
+        _state.update { it.copy(requesting = true, requestError = null) }
+        viewModelScope.launch {
+            when (val result = catalog.request(type, tmdbId, seasons)) {
+                is Outcome.Ok -> _state.update { state ->
+                    state.copy(
+                        requesting = false,
+                        requested = true,
+                        selectedSeasons = emptySet(),
+                        item = state.item?.let { item ->
+                            item.copy(
+                                status = if (item.status == MediaRequestStatus.NONE) MediaRequestStatus.REQUESTED else item.status,
+                                seasons = item.seasons.map {
+                                    if (it.seasonNumber in seasons) it.copy(status = MediaRequestStatus.REQUESTED) else it
+                                },
+                            )
+                        },
+                    )
                 }
                 is Outcome.Err -> _state.update { it.copy(requesting = false, requestError = result.error) }
             }

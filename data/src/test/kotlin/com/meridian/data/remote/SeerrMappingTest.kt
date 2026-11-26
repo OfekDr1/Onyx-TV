@@ -1,6 +1,7 @@
 package com.meridian.data.remote
 
 import com.meridian.data.remote.seerr.SeerrMapper
+import com.meridian.data.remote.seerr.SeerrMediaDto
 import com.meridian.data.remote.seerr.SeerrPageDto
 import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.MediaRequestStatus
@@ -53,6 +54,43 @@ class SeerrMappingTest {
     fun peopleAreLeftOutOfResults() {
         val page = SeerrMapper.page(json.decodeFromString(SeerrPageDto.serializer(), search))
         assertEquals(listOf(603, 1399, 12, 13), page.items.map { it.tmdbId })
+    }
+
+    @Test
+    fun showSeasonsExcludeSpecialsAndTakeStatusFromMediaInfo() {
+        val show = """
+            {"id":1399,"mediaType":"tv","name":"Game of Thrones",
+             "seasons":[
+               {"id":2,"seasonNumber":2,"name":"Season 2","episodeCount":10,"airDate":"2012-04-01"},
+               {"id":0,"seasonNumber":0,"name":"Specials","episodeCount":4,"airDate":null},
+               {"id":1,"seasonNumber":1,"name":"Season 1","episodeCount":10,"airDate":"2011-04-17"},
+               {"id":3,"seasonNumber":3,"name":"Season 3","episodeCount":10,"airDate":""},
+               {"id":4,"seasonNumber":4,"name":"Season 4","episodeCount":10},
+               {"id":5,"seasonNumber":5,"name":"Season 5","episodeCount":10}
+             ],
+             "mediaInfo":{"status":4,"seasons":[
+               {"seasonNumber":1,"status":5},{"seasonNumber":2,"status":4},
+               {"seasonNumber":3,"status":3},{"seasonNumber":4,"status":1},
+               {"seasonNumber":5,"status":null},{"seasonNumber":0,"status":5}
+             ]}}
+        """.trimIndent()
+        val item = SeerrMapper.item(json.decodeFromString(SeerrMediaDto.serializer(), show), DiscoverMediaType.TV)!!
+
+        assertEquals(listOf(1, 2, 3, 4, 5), item.seasons.map { it.seasonNumber })
+        assertEquals("Season 1", item.seasons[0].name)
+        assertEquals(10, item.seasons[0].episodeCount)
+        assertEquals("2011-04-17", item.seasons[0].airDate)
+        assertNull(item.seasons[2].airDate)
+        assertEquals(
+            listOf(
+                MediaRequestStatus.AVAILABLE,
+                MediaRequestStatus.PARTIALLY_AVAILABLE,
+                MediaRequestStatus.REQUESTED,
+                MediaRequestStatus.NONE,
+                MediaRequestStatus.NONE,
+            ),
+            item.seasons.map { it.status },
+        )
     }
 
     @Test

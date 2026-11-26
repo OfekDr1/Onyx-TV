@@ -51,7 +51,15 @@
     <string name="seerr_request_movie">בקשת סרט</string>
     <string name="seerr_request_sent">הבקשה נשלחה ל-Seerr.</string>
     <string name="seerr_request_failed">הבקשה נכשלה: %1$s</string>
-    <string name="seerr_tv_later">בקשת סדרות, עם בחירת עונות, תתווסף בעדכון הבא.</string>
+    <string name="seerr_seasons">עונות</string>
+    <string name="seerr_season_number">עונה %1$d</string>
+    <string name="seerr_season_episodes">%1$d פרקים</string>
+    <string name="seerr_status_none">לא התבקש</string>
+    <string name="seerr_request_seasons">בקשת העונות שנבחרו (%1$d)</string>
+    <string name="seerr_multi_warning_title">אזהרת הורדה מרובה</string>
+    <string name="seerr_multi_warning_message">בקשת הורדה של יותר מ-2 עונות במקביל עלולה לגרום לחסימת סקרפינג (Scraping / Rate-Limit) בענן. מומלץ להוריד עונה-עונה. האם אתה בטוח שברצונך להמשיך?</string>
+    <string name="seerr_multi_warning_cancel">ביטול</string>
+    <string name="seerr_multi_warning_continue">המשך בכל זאת</string>
     <string name="nav_search">חיפוש</string>
     <string name="nav_settings">הגדרות</string>
 
