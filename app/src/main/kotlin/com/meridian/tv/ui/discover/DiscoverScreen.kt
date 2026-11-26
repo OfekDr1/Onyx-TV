@@ -23,6 +23,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -65,7 +67,12 @@ private val StatusAmber = Color(0xFFF59E0B)
  * while a query is shown.
  */
 @Composable
-fun DiscoverScreen(actions: HomeActions, onOpenSettings: () -> Unit, viewModel: DiscoverViewModel = hiltViewModel()) {
+fun DiscoverScreen(
+    actions: HomeActions,
+    onOpenSettings: () -> Unit,
+    searchFocus: FocusRequester? = null,
+    viewModel: DiscoverViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     when (state.configured) {
         null -> LoadingBox()
@@ -76,12 +83,17 @@ fun DiscoverScreen(actions: HomeActions, onOpenSettings: () -> Unit, viewModel: 
             actionLabel = stringResource(R.string.open_settings),
             onAction = onOpenSettings,
         )
-        true -> DiscoverContent(state, actions, viewModel)
+        true -> DiscoverContent(state, actions, viewModel, searchFocus)
     }
 }
 
 @Composable
-private fun DiscoverContent(state: DiscoverUiState, actions: HomeActions, viewModel: DiscoverViewModel) {
+private fun DiscoverContent(
+    state: DiscoverUiState,
+    actions: HomeActions,
+    viewModel: DiscoverViewModel,
+    searchFocus: FocusRequester?,
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     Column(Modifier.fillMaxSize().padding(start = 20.dp, top = Dimens.SafeVertical, end = Dimens.SafeHorizontal)) {
         ScreenHeader(stringResource(R.string.discover_title))
@@ -93,7 +105,7 @@ private fun DiscoverContent(state: DiscoverUiState, actions: HomeActions, viewMo
             leadingIcon = Icons.Rounded.Search,
             imeAction = ImeAction.Search,
             onImeAction = viewModel::submitSearch,
-            modifier = Modifier.fillMaxWidth(0.6f),
+            modifier = Modifier.fillMaxWidth(0.6f).then(if (searchFocus != null) Modifier.focusRequester(searchFocus) else Modifier),
         )
         LazyRow(
             contentPadding = PaddingValues(vertical = 10.dp),

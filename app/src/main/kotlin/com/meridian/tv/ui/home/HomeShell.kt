@@ -6,6 +6,8 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,9 +36,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,6 +98,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+private const val ENTER_CONTENT_FRAMES = 12
 
 enum class Section(val icon: ImageVector, @param:StringRes val label: Int) {
     HOME(Icons.Rounded.Home, R.string.nav_home),
@@ -185,6 +192,8 @@ fun HomeShell(
         var railFocused by remember { mutableStateOf(false) }
         var focusRailPending by remember { mutableStateOf(false) }
         val railRequesters = remember { Section.entries.associateWith { FocusRequester() } }
+        val discoverSearchFocus = remember { FocusRequester() }
+        val scope = rememberCoroutineScope()
         val stateHolder = rememberSaveableStateHolder()
         val focusManager = LocalFocusManager.current
         val towardsContent =
@@ -219,7 +228,7 @@ fun HomeShell(
                         Section.SERIES -> LibraryScreen(MediaType.SERIES, actions, onOpenSettings = toSettings)
                         Section.RECORDINGS -> RecordingsScreen(actions)
                         Section.SEARCH -> SearchScreen(actions)
-                        Section.DISCOVER -> DiscoverScreen(actions, onOpenSettings = toSettings)
+                        Section.DISCOVER -> DiscoverScreen(actions, onOpenSettings = toSettings, searchFocus = discoverSearchFocus)
                         Section.SETTINGS -> SettingsScreen(actions)
                     }
                 }
@@ -231,7 +240,21 @@ fun HomeShell(
                 requesters = railRequesters,
                 onFocusChanged = { railFocused = it },
                 onSelect = { section = it },
-                onActivate = { focusManager.moveFocus(towardsContent) },
+                onActivate = {
+                    // Content may still be composing when OK is pressed, so retry for a few frames.
+                    // Discover targets its search field, since its nearest focusable can be "Open settings".
+                    scope.launch {
+                        repeat(ENTER_CONTENT_FRAMES) {
+                            val entered = if (current == Section.DISCOVER) {
+                                discoverSearchFocus.requestFocusSafely(attempts = 1)
+                            } else {
+                                focusManager.moveFocus(towardsContent)
+                            }
+                            if (entered) return@launch
+                            withFrameNanos { }
+                        }
+                    }
+                },
             )
         }
     }
@@ -267,10 +290,10 @@ private fun NavigationRail(
             .focusEnterTarget(requesters.getValue(selected))
             .focusGroup()
             .padding(horizontal = 10.dp, vertical = Dimens.SafeVertical),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(
-            modifier = Modifier.height(52.dp).padding(horizontal = 8.dp),
+            modifier = Modifier.height(44.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -284,31 +307,39 @@ private fun NavigationRail(
                 Text(stringResource(R.string.app_name), style = Type.Title, maxLines = 1, overflow = TextOverflow.Clip)
             }
         }
-        Spacer(Modifier.height(10.dp))
-        for (item in sections) {
-            if (item == Section.SEARCH) Spacer(Modifier.weight(1f))
-            SelectableItem(
-                selected = item == selected,
-                onClick = onActivate,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .focusRequester(requesters.getValue(item))
-                    .onFocusChanged { if (it.isFocused) onSelect(item) }
-                    .focusMemory("rail:${item.name}", default = item == selected),
-                focusedScale = 1f,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+        Spacer(Modifier.height(8.dp))
+        Column(
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(RailItemSpacing),
+        ) {
+            for (item in sections) {
+                if (item == Section.SEARCH) Spacer(Modifier.height(RailItemSpacing * 2))
+                SelectableItem(
+                    selected = item == selected,
+                    onClick = onActivate,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(RailItemHeight)
+                        .focusRequester(requesters.getValue(item))
+                        .onFocusChanged { if (it.isFocused) onSelect(item) }
+                        .focusMemory("rail:${item.name}", default = item == selected),
+                    focusedScale = 1f,
                 ) {
-                    Icon(item.icon, contentDescription = stringResource(item.label), modifier = Modifier.size(24.dp))
-                    if (expanded) {
-                        Text(stringResource(item.label), style = Type.Label, maxLines = 1, overflow = TextOverflow.Clip)
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Icon(item.icon, contentDescription = stringResource(item.label), modifier = Modifier.size(24.dp))
+                        if (expanded) {
+                            Text(stringResource(item.label), style = Type.Label, maxLines = 1, overflow = TextOverflow.Clip)
+                        }
                     }
                 }
             }
         }
     }
 }
+
+private val RailItemHeight = 44.dp
+private val RailItemSpacing = 4.dp
