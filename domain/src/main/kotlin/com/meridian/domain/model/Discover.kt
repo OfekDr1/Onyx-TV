@@ -39,14 +39,23 @@ data class DiscoverItem(
     val download: DownloadStatus? = null,
     /** Seerr's internal id of the title's media record. Radarr or Sonarr hold the title under it. Null when Seerr has no record. */
     val mediaId: Int? = null,
+    /** Where the viewer's request for the title stands. Null when nothing is requested or processing. */
+    val requestProgress: RequestProgress? = null,
 )
 
-/** One download Radarr or Sonarr reports for a title. Sizes are in bytes; [estimatedCompletionMillis] is an epoch time. */
+/**
+ * One download Radarr or Sonarr reports for a title. Sizes are in bytes; [estimatedCompletionMillis] is an epoch time.
+ * [sizeBytes] and [sizeLeftBytes] are the whole-byte sizes, zero when unknown.
+ */
 data class ActiveDownload(
     val size: Double? = null,
     val sizeLeft: Double? = null,
     val timeLeft: String? = null,
     val estimatedCompletionMillis: Long? = null,
+    val sizeBytes: Long = 0L,
+    val sizeLeftBytes: Long = 0L,
+    /** The download's state as its source reports it, such as "downloading" or "queued". */
+    val status: String? = null,
 )
 
 /** How far the active downloads of a title have got. Either part may be unknown. */
@@ -55,6 +64,10 @@ data class DownloadStatus(
     val progress: Float? = null,
     /** Time until the downloads finish. Null when no estimate is known. */
     val remainingMillis: Long? = null,
+    /** Total bytes of the downloads whose size is known. Zero when none is known. */
+    val sizeBytes: Long = 0L,
+    /** Bytes still to arrive across the same downloads. */
+    val sizeLeftBytes: Long = 0L,
 )
 
 /** One regular season of a show and how much of it Seerr already has. */

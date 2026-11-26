@@ -46,6 +46,7 @@ object SeerrMapper {
             downloads = downloads,
             download = download(downloads, nowMillis),
             mediaId = info?.id,
+            requestProgress = DiscoverRules.itemRequestProgress(info?.status, downloads.isNotEmpty()),
         )
     }
 
@@ -66,6 +67,9 @@ object SeerrMapper {
             sizeLeft = it.sizeLeft,
             timeLeft = it.timeLeft,
             estimatedCompletionMillis = millisOf(it.estimatedCompletionTime),
+            sizeBytes = it.size?.toLong() ?: 0L,
+            sizeLeftBytes = it.sizeLeft?.toLong() ?: 0L,
+            status = it.status,
         )
     }
 
@@ -128,7 +132,8 @@ object SeerrMapper {
     /**
      * A request with its download progress. [details] supplies the title and poster, which the
      * request itself does not carry. The request's own downloads are used when it lists any;
-     * otherwise [detailDownloads] from the title's detail call are used.
+     * otherwise [detailDownloads] from the title's detail call are used, and failing those, the
+     * [liveDownloads] that Radarr or Sonarr's queue reports.
      */
     fun myRequest(
         dto: SeerrMediaRequestDto,
@@ -137,9 +142,10 @@ object SeerrMapper {
         details: DiscoverItem?,
         nowMillis: Long,
         detailDownloads: List<SeerrDownloadDto> = emptyList(),
+        liveDownloads: List<ActiveDownload> = emptyList(),
     ): MyRequest {
-        val active = requestDownloads(dto, detailDownloads)
-        val download = download(activeDownloads(active), nowMillis)
+        val active = activeDownloads(requestDownloads(dto, detailDownloads)).ifEmpty { liveDownloads }
+        val download = download(active, nowMillis)
         return MyRequest(
             mediaType = mediaType,
             tmdbId = tmdbId,
@@ -157,19 +163,22 @@ object SeerrMapper {
      * longest of the downloads' own estimates. Null when nothing is downloading or nothing is known.
      */
     fun download(downloads: List<ActiveDownload>, nowMillis: Long): DownloadStatus? {
-        val sized = downloads.filter { (it.size?.toLong() ?: 0L) > 0L && it.sizeLeft != null }
-        val progress = DiscoverRules.downloadProgress(
-            totalBytes = sized.sumOf { it.size?.toLong() ?: 0L }.toDouble(),
-            bytesLeft = sized.sumOf { it.sizeLeft?.toLong() ?: 0L }.toDouble(),
-        )
+        val sized = downloads.filter { it.sizeBytes > 0L && it.sizeLeft != null }
+        val totalBytes = sized.sumOf { it.sizeBytes }
+        val bytesLeft = sized.sumOf { it.sizeLeftBytes }
+        val progress = DiscoverRules.downloadProgress(totalBytes = totalBytes.toDouble(), bytesLeft = bytesLeft.toDouble())
         val remaining = downloads.mapNotNull {
             DiscoverRules.downloadRemainingMillis(it.estimatedCompletionMillis, it.timeLeft, nowMillis)
         }.maxOrNull()
-        return if (progress == null && remaining == null) null else DownloadStatus(progress, remaining)
+        return if (progress == null && remaining == null) {
+            null
+        } else {
+            DownloadStatus(progress, remaining, sizeBytes = totalBytes, sizeLeftBytes = bytesLeft)
+        }
     }
 
     /** Reads an ISO-8601 timestamp with or without an offset (UTC when none); null when it does not parse. */
-    private fun millisOf(timestamp: String?): Long? {
+    internal fun millisOf(timestamp: String?): Long? {
         val text = timestamp?.trim().orEmpty()
         if (text.isEmpty()) return null
         return runCatching { OffsetDateTime.parse(text).toInstant().toEpochMilli() }

@@ -44,6 +44,29 @@ object DiscoverRules {
         else -> RequestProgress.PENDING
     }
 
+    /**
+     * A title's request progress as its card shows it, from Seerr's `mediaInfo.status`: 2 pending, 3 processing.
+     * A title with downloads is downloading. Null when nothing is requested or processing.
+     */
+    fun itemRequestProgress(mediaStatus: Int?, hasDownloads: Boolean): RequestProgress? = when {
+        mediaStatus == 5 -> RequestProgress.AVAILABLE
+        hasDownloads -> RequestProgress.DOWNLOADING
+        mediaStatus == 3 -> RequestProgress.SEARCHING
+        mediaStatus == 2 -> RequestProgress.PENDING
+        else -> null
+    }
+
+    /** Whether a title is still on its way to Seerr's available state, so its progress is worth refreshing. */
+    fun isInProgress(progress: RequestProgress?): Boolean =
+        progress == RequestProgress.PENDING || progress == RequestProgress.SEARCHING || progress == RequestProgress.DOWNLOADING
+
+    /**
+     * Radarr's or Sonarr's live queue is asked only when Seerr lists no download for a title that is still
+     * requested or processing, which is when Seerr's own download data lags behind.
+     */
+    fun needsLiveQueue(hasSeerrDownloads: Boolean, hasActiveRequest: Boolean, mediaStatus: Int?): Boolean =
+        !hasSeerrDownloads && (hasActiveRequest || mediaStatus == 2 || mediaStatus == 3)
+
     /** Share of a download that has arrived, or null when its total size is unknown. */
     fun downloadProgress(totalBytes: Double, bytesLeft: Double): Float? {
         if (totalBytes <= 0.0) return null

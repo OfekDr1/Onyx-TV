@@ -13,6 +13,7 @@ import com.meridian.domain.model.DiscoverSource
 import com.meridian.domain.model.MediaRequestStatus
 import com.meridian.domain.model.MyRequest
 import com.meridian.domain.model.Outcome
+import com.meridian.domain.model.RequestProgress
 import com.meridian.domain.model.SeerrGenre
 import com.meridian.domain.model.SeerrRequestOptions
 import com.meridian.domain.model.SeerrServer
@@ -440,6 +441,7 @@ class SeerrDetailViewModel @Inject constructor(
                         item = state.item?.let { item ->
                             item.copy(
                                 status = if (item.status == MediaRequestStatus.NONE) MediaRequestStatus.REQUESTED else item.status,
+                                requestProgress = item.requestProgress ?: RequestProgress.PENDING,
                                 seasons = item.seasons.map {
                                     if (it.seasonNumber in seasons) it.copy(status = MediaRequestStatus.REQUESTED) else it
                                 },
@@ -472,12 +474,15 @@ class SeerrDetailViewModel @Inject constructor(
         val current = _state.value
         val item = current.item ?: return
         val ids = item.requestIds
-        val mediaId = item.mediaId?.takeIf { fromArr }
-        if (current.cancelling || (ids.isEmpty() && mediaId == null)) return
+        if (current.cancelling || (ids.isEmpty() && !fromArr)) return
         _state.update { it.copy(confirmingCancel = false, cancelling = true, requestError = null) }
         viewModelScope.launch {
             val error = catalog.cancel(ids).errorOrNull()
-                ?: mediaId?.let { catalog.deleteFromArr(it).errorOrNull() }
+                ?: if (fromArr) {
+                    catalog.deleteFromArr(item.mediaId, item.tmdbId, type == DiscoverMediaType.MOVIE).errorOrNull()
+                } else {
+                    null
+                }
             _state.update { state ->
                 state.copy(
                     cancelling = false,
@@ -491,12 +496,24 @@ class SeerrDetailViewModel @Inject constructor(
         }
     }
 
-    /** Reloads the download progress of a title that is downloading. The rest of the title keeps its local state. */
-    fun refreshDownload() {
-        if (_state.value.item?.download == null) return
+    /**
+     * Reloads the progress of a title that is queued, searched for or downloading, so its bar and time
+     * left stay live. The rest of the title keeps its local state.
+     */
+    fun refreshProgress() {
+        if (!DiscoverRules.isInProgress(_state.value.item?.requestProgress)) return
         viewModelScope.launch {
             val refreshed = catalog.details(type, tmdbId).getOrNull() ?: return@launch
-            _state.update { state -> state.copy(item = state.item?.copy(download = refreshed.download)) }
+            _state.update { state ->
+                state.copy(
+                    item = state.item?.copy(
+                        status = refreshed.status,
+                        downloads = refreshed.downloads,
+                        download = refreshed.download,
+                        requestProgress = refreshed.requestProgress,
+                    ),
+                )
+            }
         }
     }
 

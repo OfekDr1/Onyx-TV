@@ -1,11 +1,13 @@
 package com.meridian.data.remote
 
+import com.meridian.data.remote.arr.ArrUrls
 import com.meridian.data.remote.seerr.SeerrMapper
 import com.meridian.data.remote.seerr.SeerrMediaDto
 import com.meridian.data.remote.seerr.SeerrMediaRequestDto
 import com.meridian.data.remote.seerr.SeerrPageDto
 import com.meridian.data.remote.seerr.SeerrServiceDto
 import com.meridian.data.remote.seerr.SeerrVideoDto
+import com.meridian.domain.model.ActiveDownload
 import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.DownloadStatus
@@ -194,7 +196,55 @@ class SeerrMappingTest {
         """.trimIndent()
         val item = SeerrMapper.item(json.decodeFromString(SeerrMediaDto.serializer(), movie), nowMillis = 0L)!!
 
-        assertEquals(DownloadStatus(progress = 0.25f, remainingMillis = 26L * 3_600_000L), item.download)
+        assertEquals(
+            DownloadStatus(progress = 0.25f, remainingMillis = 26L * 3_600_000L, sizeBytes = 2000L, sizeLeftBytes = 1500L),
+            item.download,
+        )
+    }
+
+    @Test
+    fun liveQueueDownloadsStandInWhenSeerrListsNone() {
+        val dto = json.decodeFromString(SeerrMediaRequestDto.serializer(), """{"media":{"tmdbId":1,"mediaType":"movie","status":3}}""")
+        val live = listOf(
+            ActiveDownload(size = 4_000.0, sizeLeft = 1_000.0, timeLeft = "00:14:00", sizeBytes = 4_000L, sizeLeftBytes = 1_000L),
+        )
+        val mapped = SeerrMapper.myRequest(dto, DiscoverMediaType.MOVIE, 1, null, 0L, liveDownloads = live)
+
+        assertEquals(RequestProgress.DOWNLOADING, mapped.state)
+        assertEquals(0.75f, mapped.progress)
+        assertEquals(14L * 60_000L, mapped.remainingMillis)
+    }
+
+    @Test
+    fun seerrDownloadsWinOverTheLiveQueue() {
+        val dto = json.decodeFromString(
+            SeerrMediaRequestDto.serializer(),
+            """{"media":{"tmdbId":1,"mediaType":"movie","status":3,"downloadStatus":[{"size":1000,"sizeLeft":500}]}}""",
+        )
+        val live = listOf(ActiveDownload(size = 1000.0, sizeLeft = 0.0, sizeBytes = 1000L, sizeLeftBytes = 0L))
+        val mapped = SeerrMapper.myRequest(dto, DiscoverMediaType.MOVIE, 1, null, 0L, liveDownloads = live)
+
+        assertEquals(0.5f, mapped.progress)
+    }
+
+    @Test
+    fun itemProgressShowsSearchingUntilDownloadsAppear() {
+        val searching = """{"id":603,"mediaType":"movie","title":"The Matrix","mediaInfo":{"status":3}}"""
+        val item = SeerrMapper.item(json.decodeFromString(SeerrMediaDto.serializer(), searching), nowMillis = 0L)!!
+
+        assertEquals(RequestProgress.SEARCHING, item.requestProgress)
+    }
+
+    @Test
+    fun arrHostsAreResolvedToTheSeerrHostOnlyForSeerrSideNames() {
+        val seerr = "http://192.168.68.10:5055"
+
+        assertEquals("http://192.168.68.10:7878", ArrUrls.resolve("localhost", 7878, false, null, seerr))
+        assertEquals("http://192.168.68.10:8989/sonarr", ArrUrls.resolve("radarr", 8989, false, "/sonarr/", seerr))
+        assertEquals("https://192.168.68.10:7878", ArrUrls.resolve("127.0.0.1", 7878, true, "", seerr))
+        assertEquals("http://nas.local:7878/radarr", ArrUrls.resolve("nas.local", 7878, false, "radarr", seerr))
+        assertEquals("http://192.168.1.20:7878", ArrUrls.resolve("192.168.1.20", 7878, false, null, seerr))
+        assertNull(ArrUrls.resolve("radarr", 7878, false, null, "not a url"))
     }
 
     @Test

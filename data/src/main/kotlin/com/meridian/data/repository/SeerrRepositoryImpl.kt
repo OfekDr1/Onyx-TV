@@ -4,12 +4,15 @@ import android.util.Log
 import com.meridian.data.common.AppException
 import com.meridian.data.common.httpError
 import com.meridian.data.common.outcomeOf
+import com.meridian.data.remote.arr.ArrClient
+import com.meridian.data.remote.arr.ArrMapper
 import com.meridian.data.remote.seerr.SeerrApi
 import com.meridian.data.remote.seerr.SeerrApiFactory
 import com.meridian.data.remote.seerr.SeerrMapper
 import com.meridian.data.remote.seerr.SeerrRequestDto
 import com.meridian.data.settings.AppPreferences
 import com.meridian.domain.logic.DiscoverRules
+import com.meridian.domain.model.ActiveDownload
 import com.meridian.domain.model.AppError
 import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.DiscoverMediaType
@@ -40,6 +43,7 @@ class SeerrRepositoryImpl @Inject constructor(
     private val preferences: AppPreferences,
     private val apiFactory: SeerrApiFactory,
     private val dispatchers: AppDispatchers,
+    private val arr: ArrClient,
 ) : SeerrRepository {
     override fun observeSettings(): Flow<SeerrSettings?> = preferences.seerrSettings
 
@@ -78,6 +82,7 @@ class SeerrRepositoryImpl @Inject constructor(
 
     override suspend fun myRequests(take: Int): Outcome<List<MyRequest>> = call {
         val now = System.currentTimeMillis()
+        val settings = storedSettings()
         val refs = mediaRequests(take).results.mapNotNull { dto ->
             val media = dto.media ?: return@mapNotNull null
             val type = DiscoverMediaType.fromWire(media.mediaType) ?: return@mapNotNull null
@@ -93,13 +98,19 @@ class SeerrRepositoryImpl @Inject constructor(
                         .getOrNull()
                     val details = detail?.let { SeerrMapper.item(it, type, now) }
                     val detailDownloads = SeerrMapper.downloadsOf(detail?.mediaInfo)
-                    val mapped = SeerrMapper.myRequest(dto, type, tmdbId, details, now, detailDownloads)
-                    val active = SeerrMapper.requestDownloads(dto, detailDownloads)
+                    val seerrDownloads = SeerrMapper.requestDownloads(dto, detailDownloads)
+                    val mediaStatus = dto.media?.status ?: detail?.mediaInfo?.status
+                    val live = if (DiscoverRules.needsLiveQueue(seerrDownloads.isNotEmpty(), DiscoverRules.isActiveRequest(dto.status), mediaStatus)) {
+                        liveDownloads(settings, type, tmdbId)
+                    } else {
+                        emptyList()
+                    }
+                    val mapped = SeerrMapper.myRequest(dto, type, tmdbId, details, now, detailDownloads, live)
                     Log.d(
                         "SeerrETA",
-                        "tmdbId=$tmdbId status=${mapped.state} downloads.size=${active.size} " +
-                            "timeLeft=${active.map { it.timeLeft }} " +
-                            "estimatedCompletionTime=${active.map { it.estimatedCompletionTime }}",
+                        "tmdbId=$tmdbId status=${mapped.state} downloads.size=${seerrDownloads.size} live.size=${live.size} " +
+                            "timeLeft=${seerrDownloads.map { it.timeLeft }} " +
+                            "estimatedCompletionTime=${seerrDownloads.map { it.estimatedCompletionTime }}",
                     )
                     mapped
                 }
@@ -119,7 +130,22 @@ class SeerrRepositoryImpl @Inject constructor(
     override suspend fun details(type: DiscoverMediaType, tmdbId: Int): Outcome<DiscoverItem> = call {
         val now = System.currentTimeMillis()
         val dto = if (type == DiscoverMediaType.MOVIE) movie(tmdbId, seerrLanguage()) else tv(tmdbId, seerrLanguage())
-        SeerrMapper.item(dto, type, now) ?: throw AppException(AppError.NotFound)
+        val item = SeerrMapper.item(dto, type, now) ?: throw AppException(AppError.NotFound)
+        val mediaStatus = dto.mediaInfo?.status
+        val live = if (DiscoverRules.needsLiveQueue(item.downloads.isNotEmpty(), item.requestIds.isNotEmpty(), mediaStatus)) {
+            liveDownloads(storedSettings(), type, tmdbId)
+        } else {
+            emptyList()
+        }
+        if (live.isEmpty()) {
+            item
+        } else {
+            item.copy(
+                downloads = live,
+                download = SeerrMapper.download(live, now),
+                requestProgress = DiscoverRules.itemRequestProgress(mediaStatus, hasDownloads = true),
+            )
+        }
     }
 
     override suspend fun recommendations(type: DiscoverMediaType, tmdbId: Int): Outcome<List<DiscoverItem>> = call {
@@ -205,13 +231,24 @@ class SeerrRepositoryImpl @Inject constructor(
 
     override suspend fun deleteMediaFile(mediaId: Int): Outcome<Unit> = call {
         val response = deleteMediaFile(mediaId)
-        if (!response.isSuccessful) throw AppException(httpError(response.code()))
+        // 409 means Seerr still has the title downloading or has no files yet, so there is nothing to delete.
+        if (!response.isSuccessful && response.code() != HTTP_NOT_FOUND && response.code() != HTTP_CONFLICT) {
+            throw AppException(httpError(response.code()))
+        }
     }
 
     override suspend fun deleteMedia(mediaId: Int): Outcome<Unit> = call {
         val response = deleteMedia(mediaId)
         if (!response.isSuccessful && response.code() != HTTP_NOT_FOUND) throw AppException(httpError(response.code()))
     }
+
+    override suspend fun removeFromArr(tmdbId: Int, isMovie: Boolean): Outcome<Unit> = withContext(dispatchers.io) {
+        outcomeOf { arr.removeTitle(storedSettings(), isMovie, tmdbId) }
+    }
+
+    /** The downloads of a title that Radarr or Sonarr's live queue holds, for when Seerr lists none. */
+    private suspend fun liveDownloads(settings: SeerrSettings, type: DiscoverMediaType, tmdbId: Int): List<ActiveDownload> =
+        ArrMapper.downloads(arr.queuedFor(settings, type == DiscoverMediaType.MOVIE, tmdbId))
 
     /** Seerr's `language` for titles: Hebrew when the app runs in Hebrew, English otherwise. */
     private fun seerrLanguage(): String = DiscoverRules.seerrLanguage(Locale.getDefault().language)
@@ -222,11 +259,11 @@ class SeerrRepositoryImpl @Inject constructor(
 
     /** Runs one Seerr call against the stored server. Nothing is sent when no server is configured. */
     private suspend fun <T> call(block: suspend SeerrApi.() -> T): Outcome<T> = withContext(dispatchers.io) {
-        outcomeOf {
-            val settings = preferences.seerrSettings.first() ?: throw AppException(AppError.NotConfigured)
-            apiFactory.create(settings).block()
-        }
+        outcomeOf { apiFactory.create(storedSettings()).block() }
     }
+
+    private suspend fun storedSettings(): SeerrSettings = preferences.seerrSettings.first() ?: throw AppException(AppError.NotConfigured)
 }
 
 private const val HTTP_NOT_FOUND = 404
+private const val HTTP_CONFLICT = 409

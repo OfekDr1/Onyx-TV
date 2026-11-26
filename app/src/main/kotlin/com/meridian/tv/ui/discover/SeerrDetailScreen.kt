@@ -9,10 +9,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,6 +38,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -51,6 +53,7 @@ import com.meridian.domain.logic.DiscoverRules
 import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.DownloadStatus
 import com.meridian.domain.model.MediaRequestStatus
+import com.meridian.domain.model.RequestProgress
 import com.meridian.domain.model.SeerrServer
 import com.meridian.domain.model.TvSeason
 import com.meridian.tv.R
@@ -71,9 +74,11 @@ import com.meridian.tv.ui.components.rememberTrailerOverlay
 import com.meridian.tv.ui.theme.Palette
 import com.meridian.tv.ui.theme.Type
 import com.meridian.tv.ui.util.errorText
+import com.meridian.tv.ui.util.sizeText
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
-private const val DOWNLOAD_REFRESH_MILLIS = 15_000L
+private const val PROGRESS_REFRESH_MILLIS = 10_000L
 
 /** A Seerr title: artwork, facts, availability and, for movies, a request button. */
 @Composable
@@ -82,11 +87,11 @@ fun SeerrDetailScreen(onBack: () -> Unit, viewModel: SeerrDetailViewModel = hilt
     val context = LocalContext.current
     val item = state.item
     val trailerOverlay = rememberTrailerOverlay()
-    val downloading = item?.download != null
-    LaunchedEffect(downloading) {
-        while (downloading) {
-            delay(DOWNLOAD_REFRESH_MILLIS)
-            viewModel.refreshDownload()
+    val inProgress = DiscoverRules.isInProgress(item?.requestProgress)
+    LaunchedEffect(inProgress) {
+        while (inProgress) {
+            delay(PROGRESS_REFRESH_MILLIS)
+            viewModel.refreshProgress()
         }
     }
     Box(Modifier.fillMaxSize().background(Palette.Background)) {
@@ -120,7 +125,6 @@ fun SeerrDetailScreen(onBack: () -> Unit, viewModel: SeerrDetailViewModel = hilt
                             item.rating?.let { Text(stringResource(R.string.seerr_rating, it), style = Type.Caption, color = dimContent()) }
                             StatusPill(item.status)
                         }
-                        item.download?.let { DownloadLine(it) }
                         item.overview?.let {
                             Text(
                                 it,
@@ -130,6 +134,9 @@ fun SeerrDetailScreen(onBack: () -> Unit, viewModel: SeerrDetailViewModel = hilt
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.fillMaxWidth(0.85f),
                             )
+                        }
+                        item.requestProgress?.takeIf(DiscoverRules::isInProgress)?.let { progress ->
+                            DownloadProgressCard(progress, item.download)
                         }
                         if (item.mediaType == DiscoverMediaType.MOVIE) {
                             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -216,13 +223,68 @@ fun SeerrDetailScreen(onBack: () -> Unit, viewModel: SeerrDetailViewModel = hilt
     }
 }
 
-/** The title's active download: a progress bar and the time left, or the percentage when no time is known. */
+/**
+ * The title's live request state while it is queued, searched for or downloaded: the phase, the time left,
+ * a bar and the figures behind it. The bar fills only once a download's size is known, and until then it moves
+ * back and forth.
+ */
 @Composable
-private fun DownloadLine(download: DownloadStatus) {
-    val label = downloadEtaLabel(download.progress, download.remainingMillis) ?: return
-    Column(Modifier.width(360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, style = Type.Caption, color = StatusBlue)
-        download.progress?.let { DownloadBar(it, Modifier.fillMaxWidth()) }
+private fun DownloadProgressCard(progress: RequestProgress, download: DownloadStatus?) {
+    val context = LocalContext.current
+    val fraction = download?.takeIf { progress == RequestProgress.DOWNLOADING && it.sizeBytes > 0L }?.progress
+    val phase = stringResource(
+        when (progress) {
+            RequestProgress.SEARCHING -> R.string.download_card_searching
+            RequestProgress.DOWNLOADING -> R.string.download_card_downloading
+            else -> R.string.download_card_queued
+        },
+    )
+    val remaining = downloadEtaLabel(progress = null, remainingMillis = download?.remainingMillis)
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        Modifier
+            .fillMaxWidth(0.85f)
+            .clip(shape)
+            .background(Palette.SurfaceHigh)
+            .border(2.dp, Palette.Accent, shape)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(phase, style = Type.Label, color = Palette.Text, modifier = Modifier.weight(1f))
+            remaining?.let { Text(it, style = Type.Label, color = Palette.Accent) }
+        }
+        val bar = Modifier.fillMaxWidth().height(10.dp)
+        if (fraction != null) {
+            LinearProgressIndicator(
+                progress = { fraction },
+                modifier = bar,
+                color = Palette.Accent,
+                trackColor = Palette.SurfaceBright,
+                strokeCap = StrokeCap.Round,
+            )
+        } else {
+            LinearProgressIndicator(
+                modifier = bar,
+                color = Palette.Accent,
+                trackColor = Palette.SurfaceBright,
+                strokeCap = StrokeCap.Round,
+            )
+        }
+        val percent = fraction?.let { stringResource(R.string.request_eta_percent, (it * 100f).roundToInt()) }
+        val size = download?.takeIf { it.sizeBytes > 0L }?.let {
+            stringResource(
+                R.string.download_card_size,
+                context.sizeText(it.sizeBytes - it.sizeLeftBytes),
+                context.sizeText(it.sizeBytes),
+            )
+        }
+        if (percent != null || size != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(percent.orEmpty(), style = Type.Caption, color = Palette.Text)
+                Text(size.orEmpty(), style = Type.Caption, color = Palette.TextDim)
+            }
+        }
     }
 }
 

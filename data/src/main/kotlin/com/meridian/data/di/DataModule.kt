@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.meridian.data.db.MeridianDatabase
 import com.meridian.data.recording.StreamRecordingEngine
+import com.meridian.data.remote.arr.ArrApi
 import com.meridian.data.remote.jellyfin.AndroidCodecSupport
 import com.meridian.data.remote.jellyfin.CodecSupport
 import com.meridian.data.remote.xtream.XtreamApi
@@ -107,6 +108,16 @@ object DataModule {
         .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
         .build()
         .create(XtreamApi::class.java)
+
+    @Provides
+    @Singleton
+    fun arrApi(client: OkHttpClient, json: Json): ArrApi = Retrofit.Builder()
+        // Every Radarr and Sonarr call passes a full URL; Retrofit still requires a base.
+        .baseUrl("http://localhost/")
+        .client(client)
+        .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+        .build()
+        .create(ArrApi::class.java)
 
     @Provides
     @Singleton

@@ -132,7 +132,10 @@ data class SeerrRequestDto(
     @SerialName("rootFolder") val rootFolder: String? = null,
 )
 
-/** A Radarr or Sonarr server. The list endpoint leaves out [profiles] and [rootFolders]; the detail endpoint fills them. */
+/**
+ * A Radarr or Sonarr server. The list endpoint leaves out [profiles] and [rootFolders]; the detail endpoint fills them.
+ * The settings endpoint also gives the connection fields, which tell the app where the server listens and its API key.
+ */
 @Serializable
 data class SeerrServiceDto(
     @SerialName("id") val id: Int,
@@ -143,6 +146,11 @@ data class SeerrServiceDto(
     @SerialName("profiles") val profiles: List<SeerrQualityProfileDto> = emptyList(),
     @SerialName("rootFolders") val rootFolders: List<SeerrRootFolderDto> = emptyList(),
     @SerialName("server") val server: SeerrServiceBodyDto? = null,
+    @SerialName("hostname") val hostname: String? = null,
+    @SerialName("port") val port: Int? = null,
+    @SerialName("useSsl") val useSsl: Boolean = false,
+    @SerialName("baseUrl") val baseUrl: String? = null,
+    @SerialName("apiKey") val apiKey: String? = null,
 )
 
 /** A nested `server` object some Seerr versions wrap the profiles and folders in. */

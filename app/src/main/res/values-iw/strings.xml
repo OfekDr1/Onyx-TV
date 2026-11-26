@@ -61,6 +61,10 @@
     <string name="request_eta_finishing">כמעט מוכן</string>
     <string name="request_eta_hours_only">נותרו %1$d שע׳</string>
     <string name="request_eta_percent">%1$d%%</string>
+    <string name="download_card_searching">מחפש שחרור...</string>
+    <string name="download_card_downloading">מוריד כעת...</string>
+    <string name="download_card_queued">ממתין בתור...</string>
+    <string name="download_card_size">%1$s / %2$s</string>
     <string name="discover_empty">אין כאן עדיין מה להציג.</string>
     <string name="discover_load_failed">לא ניתן לטעון את Seerr: %1$s</string>
     <string name="discover_unconfigured_title">Seerr לא הוגדר</string>

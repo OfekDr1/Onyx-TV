@@ -128,4 +128,31 @@ class DiscoverRulesTest {
         val lists = listOf(listOf(item(7, type = DiscoverMediaType.MOVIE), item(7, type = DiscoverMediaType.TV)))
         assertEquals(2, DiscoverRules.recommendedFor(lists, emptyList(), limit = 10).size)
     }
+
+    @Test
+    fun itemProgressFollowsSeerrsStatusAndDownloads() {
+        assertEquals(RequestProgress.PENDING, DiscoverRules.itemRequestProgress(2, hasDownloads = false))
+        assertEquals(RequestProgress.SEARCHING, DiscoverRules.itemRequestProgress(3, hasDownloads = false))
+        assertEquals(RequestProgress.DOWNLOADING, DiscoverRules.itemRequestProgress(3, hasDownloads = true))
+        assertEquals(RequestProgress.AVAILABLE, DiscoverRules.itemRequestProgress(5, hasDownloads = true))
+        assertNull(DiscoverRules.itemRequestProgress(4, hasDownloads = false))
+        assertNull(DiscoverRules.itemRequestProgress(null, hasDownloads = false))
+    }
+
+    @Test
+    fun onlyQueuedSearchingAndDownloadingTitlesAreInProgress() {
+        assertTrue(DiscoverRules.isInProgress(RequestProgress.PENDING))
+        assertTrue(DiscoverRules.isInProgress(RequestProgress.SEARCHING))
+        assertTrue(DiscoverRules.isInProgress(RequestProgress.DOWNLOADING))
+        assertFalse(DiscoverRules.isInProgress(RequestProgress.AVAILABLE))
+        assertFalse(DiscoverRules.isInProgress(null))
+    }
+
+    @Test
+    fun liveQueueIsAskedOnlyWhenSeerrListsNoDownloadForAnActiveTitle() {
+        assertTrue(DiscoverRules.needsLiveQueue(hasSeerrDownloads = false, hasActiveRequest = false, mediaStatus = 3))
+        assertTrue(DiscoverRules.needsLiveQueue(hasSeerrDownloads = false, hasActiveRequest = true, mediaStatus = 4))
+        assertFalse(DiscoverRules.needsLiveQueue(hasSeerrDownloads = true, hasActiveRequest = true, mediaStatus = 3))
+        assertFalse(DiscoverRules.needsLiveQueue(hasSeerrDownloads = false, hasActiveRequest = false, mediaStatus = 5))
+    }
 }

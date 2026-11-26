@@ -61,6 +61,10 @@
     <string name="request_eta_finishing">Almost ready</string>
     <string name="request_eta_hours_only">%1$dh left</string>
     <string name="request_eta_percent">%1$d%%</string>
+    <string name="download_card_searching">Searching for a release...</string>
+    <string name="download_card_downloading">Downloading now...</string>
+    <string name="download_card_queued">Waiting in queue...</string>
+    <string name="download_card_size">%1$s / %2$s</string>
     <string name="discover_empty">Nothing to show here yet.</string>
     <string name="discover_load_failed">Seerr could not be loaded: %1$s</string>
     <string name="discover_unconfigured_title">Seerr is not set up</string>
