@@ -10,6 +10,7 @@ import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Path
@@ -21,11 +22,12 @@ interface SeerrApi {
     suspend fun status(): SeerrStatusDto
 
     @GET("api/v1/discover/trending")
-    suspend fun trending(@Query("page") page: Int): SeerrPageDto
+    suspend fun trending(@Query("page") page: Int, @Query("language") language: String): SeerrPageDto
 
     @GET("api/v1/discover/movies")
     suspend fun discoverMovies(
         @Query("page") page: Int,
+        @Query("language") language: String,
         @Query("genre") genre: Int? = null,
         @Query("sortBy") sortBy: String? = null,
     ): SeerrPageDto
@@ -33,27 +35,44 @@ interface SeerrApi {
     @GET("api/v1/discover/tv")
     suspend fun discoverTv(
         @Query("page") page: Int,
+        @Query("language") language: String,
         @Query("genre") genre: Int? = null,
         @Query("sortBy") sortBy: String? = null,
     ): SeerrPageDto
 
     @GET("api/v1/discover/movies/upcoming")
-    suspend fun upcomingMovies(@Query("page") page: Int): SeerrPageDto
+    suspend fun upcomingMovies(@Query("page") page: Int, @Query("language") language: String): SeerrPageDto
 
     @GET("api/v1/discover/tv/upcoming")
-    suspend fun upcomingTv(@Query("page") page: Int): SeerrPageDto
+    suspend fun upcomingTv(@Query("page") page: Int, @Query("language") language: String): SeerrPageDto
 
     @GET("api/v1/discover/tv/network/{networkId}")
-    suspend fun tvNetwork(@Path("networkId") networkId: Int, @Query("page") page: Int): SeerrPageDto
+    suspend fun tvNetwork(
+        @Path("networkId") networkId: Int,
+        @Query("page") page: Int,
+        @Query("language") language: String,
+    ): SeerrPageDto
 
     @GET("api/v1/discover/movies/studio/{studioId}")
-    suspend fun movieStudio(@Path("studioId") studioId: Int, @Query("page") page: Int): SeerrPageDto
+    suspend fun movieStudio(
+        @Path("studioId") studioId: Int,
+        @Query("page") page: Int,
+        @Query("language") language: String,
+    ): SeerrPageDto
 
-    @GET("api/v1/discover/movies/language/{language}")
-    suspend fun movieLanguage(@Path("language") language: String, @Query("page") page: Int): SeerrPageDto
+    @GET("api/v1/discover/movies/language/{originalLanguage}")
+    suspend fun movieLanguage(
+        @Path("originalLanguage") originalLanguage: String,
+        @Query("page") page: Int,
+        @Query("language") language: String,
+    ): SeerrPageDto
 
-    @GET("api/v1/discover/tv/language/{language}")
-    suspend fun tvLanguage(@Path("language") language: String, @Query("page") page: Int): SeerrPageDto
+    @GET("api/v1/discover/tv/language/{originalLanguage}")
+    suspend fun tvLanguage(
+        @Path("originalLanguage") originalLanguage: String,
+        @Query("page") page: Int,
+        @Query("language") language: String,
+    ): SeerrPageDto
 
     @GET("api/v1/request")
     suspend fun mediaRequests(
@@ -63,28 +82,64 @@ interface SeerrApi {
     ): SeerrRequestPageDto
 
     @GET("api/v1/genres/movie")
-    suspend fun movieGenres(): List<SeerrGenreDto>
+    suspend fun movieGenres(@Query("language") language: String): List<SeerrGenreDto>
 
     @GET("api/v1/genres/tv")
-    suspend fun tvGenres(): List<SeerrGenreDto>
+    suspend fun tvGenres(@Query("language") language: String): List<SeerrGenreDto>
 
     @GET("api/v1/search")
-    suspend fun search(@Query("query") query: String, @Query("page") page: Int): SeerrPageDto
+    suspend fun search(
+        @Query("query") query: String,
+        @Query("page") page: Int,
+        @Query("language") language: String,
+    ): SeerrPageDto
 
     @GET("api/v1/movie/{tmdbId}")
-    suspend fun movie(@Path("tmdbId") tmdbId: Int): SeerrMediaDto
+    suspend fun movie(@Path("tmdbId") tmdbId: Int, @Query("language") language: String): SeerrMediaDto
 
     @GET("api/v1/tv/{tmdbId}")
-    suspend fun tv(@Path("tmdbId") tmdbId: Int): SeerrMediaDto
+    suspend fun tv(@Path("tmdbId") tmdbId: Int, @Query("language") language: String): SeerrMediaDto
 
     @GET("api/v1/movie/{tmdbId}/recommendations")
-    suspend fun movieRecommendations(@Path("tmdbId") tmdbId: Int, @Query("page") page: Int = 1): SeerrPageDto
+    suspend fun movieRecommendations(
+        @Path("tmdbId") tmdbId: Int,
+        @Query("page") page: Int = 1,
+        @Query("language") language: String,
+    ): SeerrPageDto
 
     @GET("api/v1/tv/{tmdbId}/recommendations")
-    suspend fun tvRecommendations(@Path("tmdbId") tmdbId: Int, @Query("page") page: Int = 1): SeerrPageDto
+    suspend fun tvRecommendations(
+        @Path("tmdbId") tmdbId: Int,
+        @Query("page") page: Int = 1,
+        @Query("language") language: String,
+    ): SeerrPageDto
+
+    @GET("api/v1/service/radarr")
+    suspend fun radarrServers(): List<SeerrServiceDto>
+
+    @GET("api/v1/service/radarr/{radarrId}")
+    suspend fun radarrServer(@Path("radarrId") radarrId: Int): SeerrServiceDto
+
+    @GET("api/v1/service/sonarr")
+    suspend fun sonarrServers(): List<SeerrServiceDto>
+
+    @GET("api/v1/service/sonarr/{sonarrId}")
+    suspend fun sonarrServer(@Path("sonarrId") sonarrId: Int): SeerrServiceDto
+
+    @GET("api/v1/settings/radarr")
+    suspend fun radarrSettings(): List<SeerrServiceDto>
+
+    @GET("api/v1/settings/sonarr")
+    suspend fun sonarrSettings(): List<SeerrServiceDto>
 
     @POST("api/v1/request")
-    suspend fun createRequest(@Body body: SeerrRequestDto): Response<Unit>
+    suspend fun createRequest(@Body body: SeerrRequestDto): Response<SeerrMediaRequestDto>
+
+    @POST("api/v1/request/{requestId}/approve")
+    suspend fun approveRequest(@Path("requestId") requestId: Int): Response<Unit>
+
+    @DELETE("api/v1/request/{requestId}")
+    suspend fun deleteRequest(@Path("requestId") requestId: Int): Response<Unit>
 }
 
 /** Builds a client for the configured server. The key is attached to every request it sends. */

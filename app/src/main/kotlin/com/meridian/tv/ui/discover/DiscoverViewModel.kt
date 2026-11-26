@@ -14,6 +14,8 @@ import com.meridian.domain.model.MediaRequestStatus
 import com.meridian.domain.model.MyRequest
 import com.meridian.domain.model.Outcome
 import com.meridian.domain.model.SeerrGenre
+import com.meridian.domain.model.SeerrRequestOptions
+import com.meridian.domain.model.SeerrServer
 import com.meridian.domain.model.errorOrNull
 import com.meridian.domain.model.getOrNull
 import com.meridian.domain.usecase.DiscoverCatalogUseCase
@@ -312,11 +314,17 @@ data class SeerrDetailUiState(
     val loading: Boolean = true,
     val item: DiscoverItem? = null,
     val error: AppError? = null,
+    /** Whether the Radarr or Sonarr servers are being loaded before the quality picker opens. */
+    val loadingServers: Boolean = false,
+    /** The servers the quality picker offers. Null while the picker is closed. */
+    val qualityServers: List<SeerrServer>? = null,
     val requesting: Boolean = false,
     val requested: Boolean = false,
     val requestError: AppError? = null,
     val selectedSeasons: Set<Int> = emptySet(),
     val confirmingSeasons: Boolean = false,
+    val confirmingCancel: Boolean = false,
+    val cancelling: Boolean = false,
 )
 
 @HiltViewModel
@@ -342,16 +350,8 @@ class SeerrDetailViewModel @Inject constructor(
     /** Only movies can be requested here; shows request the seasons picked in the selector. */
     fun requestMovie() {
         val current = _state.value
-        if (current.requesting || current.requested || type != DiscoverMediaType.MOVIE) return
-        _state.update { it.copy(requesting = true, requestError = null) }
-        viewModelScope.launch {
-            when (val result = catalog.request(type, tmdbId)) {
-                is Outcome.Ok -> _state.update {
-                    it.copy(requesting = false, requested = true, item = it.item?.copy(status = MediaRequestStatus.REQUESTED))
-                }
-                is Outcome.Err -> _state.update { it.copy(requesting = false, requestError = result.error) }
-            }
-        }
+        if (current.requesting || current.loadingServers || current.requested || type != DiscoverMediaType.MOVIE) return
+        openQualityPicker()
     }
 
     fun toggleSeason(seasonNumber: Int) {
@@ -370,11 +370,11 @@ class SeerrDetailViewModel @Inject constructor(
     /** Sends the selected seasons, or asks first when more than two are selected. */
     fun requestSelectedSeasons() {
         val current = _state.value
-        if (current.requesting || current.selectedSeasons.isEmpty() || type != DiscoverMediaType.TV) return
+        if (current.requesting || current.loadingServers || current.selectedSeasons.isEmpty() || type != DiscoverMediaType.TV) return
         if (DiscoverRules.needsMultiSeasonWarning(current.selectedSeasons.size)) {
             _state.update { it.copy(confirmingSeasons = true) }
         } else {
-            submitSeasons()
+            openQualityPicker()
         }
     }
 
@@ -384,15 +384,42 @@ class SeerrDetailViewModel @Inject constructor(
 
     fun confirmSeasonWarning() {
         _state.update { it.copy(confirmingSeasons = false) }
-        submitSeasons()
+        openQualityPicker()
     }
 
-    private fun submitSeasons() {
-        val seasons = _state.value.selectedSeasons.sorted()
-        _state.update { it.copy(requesting = true, requestError = null) }
+    /** Loads the Radarr or Sonarr servers and opens the quality picker. With no server, Seerr's defaults apply. */
+    private fun openQualityPicker() {
+        _state.update { it.copy(loadingServers = true, requestError = null) }
         viewModelScope.launch {
-            when (val result = catalog.request(type, tmdbId, seasons)) {
+            when (val result = catalog.requestServers(type)) {
+                is Outcome.Ok -> if (result.value.isEmpty()) {
+                    submit(SeerrRequestOptions())
+                } else {
+                    _state.update { it.copy(loadingServers = false, qualityServers = result.value) }
+                }
+                is Outcome.Err -> _state.update { it.copy(loadingServers = false, requestError = result.error) }
+            }
+        }
+    }
+
+    fun dismissQualityPicker() {
+        _state.update { it.copy(qualityServers = null) }
+    }
+
+    /** Sends the request with the picked server and profile, into that server's active folder. */
+    fun confirmQuality(serverId: Int, profileId: Int) {
+        val server = _state.value.qualityServers?.firstOrNull { it.id == serverId }
+        val folder = server?.activeDirectory ?: server?.rootFolders?.firstOrNull()?.path
+        submit(SeerrRequestOptions(serverId = serverId, profileId = profileId, rootFolder = folder))
+    }
+
+    private fun submit(options: SeerrRequestOptions) {
+        val seasons = if (type == DiscoverMediaType.TV) _state.value.selectedSeasons.sorted() else emptyList()
+        _state.update { it.copy(qualityServers = null, loadingServers = false, requesting = true, requestError = null) }
+        viewModelScope.launch {
+            when (val result = catalog.request(type, tmdbId, seasons, options)) {
                 is Outcome.Ok -> _state.update { state ->
+                    val createdId = result.value.id
                     state.copy(
                         requesting = false,
                         requested = true,
@@ -403,12 +430,52 @@ class SeerrDetailViewModel @Inject constructor(
                                 seasons = item.seasons.map {
                                     if (it.seasonNumber in seasons) it.copy(status = MediaRequestStatus.REQUESTED) else it
                                 },
+                                requestIds = (item.requestIds + listOfNotNull(createdId)).distinct(),
                             )
                         },
                     )
                 }
                 is Outcome.Err -> _state.update { it.copy(requesting = false, requestError = result.error) }
             }
+        }
+    }
+
+    /** Asks before deleting the active requests for this title. */
+    fun askCancelRequest() {
+        if (_state.value.item?.requestIds.isNullOrEmpty()) return
+        _state.update { it.copy(confirmingCancel = true) }
+    }
+
+    fun dismissCancelRequest() {
+        _state.update { it.copy(confirmingCancel = false) }
+    }
+
+    /** Deletes the active requests for this title, then reloads the title so it shows its current state. */
+    fun cancelRequest() {
+        val current = _state.value
+        val ids = current.item?.requestIds.orEmpty()
+        if (current.cancelling || ids.isEmpty()) return
+        _state.update { it.copy(confirmingCancel = false, cancelling = true, requestError = null) }
+        viewModelScope.launch {
+            when (val result = catalog.cancel(ids)) {
+                is Outcome.Ok -> {
+                    _state.update { state ->
+                        state.copy(cancelling = false, requested = false, item = state.item?.copy(requestIds = emptyList()))
+                    }
+                    val refreshed = catalog.details(type, tmdbId)
+                    if (refreshed is Outcome.Ok) _state.update { it.copy(item = refreshed.value) }
+                }
+                is Outcome.Err -> _state.update { it.copy(cancelling = false, requestError = result.error) }
+            }
+        }
+    }
+
+    /** Reloads the download progress of a title that is downloading. The rest of the title keeps its local state. */
+    fun refreshDownload() {
+        if (_state.value.item?.download == null) return
+        viewModelScope.launch {
+            val refreshed = catalog.details(type, tmdbId).getOrNull() ?: return@launch
+            _state.update { state -> state.copy(item = state.item?.copy(download = refreshed.download)) }
         }
     }
 

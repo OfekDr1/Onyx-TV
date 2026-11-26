@@ -9,7 +9,10 @@ import com.meridian.domain.model.DiscoverPage
 import com.meridian.domain.model.DiscoverSource
 import com.meridian.domain.model.MyRequest
 import com.meridian.domain.model.Outcome
+import com.meridian.domain.model.SeerrCreatedRequest
 import com.meridian.domain.model.SeerrGenre
+import com.meridian.domain.model.SeerrRequestOptions
+import com.meridian.domain.model.SeerrServer
 import com.meridian.domain.model.SeerrSettings
 import com.meridian.domain.model.getOrNull
 import com.meridian.domain.repository.JellyfinRepository
@@ -72,8 +75,28 @@ class DiscoverCatalogUseCase @Inject constructor(private val seerr: SeerrReposit
 
     suspend fun details(type: DiscoverMediaType, tmdbId: Int): Outcome<DiscoverItem> = seerr.details(type, tmdbId)
 
-    suspend fun request(type: DiscoverMediaType, tmdbId: Int, seasons: List<Int> = emptyList()): Outcome<Unit> =
-        seerr.request(type, tmdbId, seasons)
+    suspend fun requestServers(type: DiscoverMediaType): Outcome<List<SeerrServer>> = seerr.requestServers(type)
+
+    /** Creates the request and, when Seerr holds it for approval, approves it so the download starts now. */
+    suspend fun request(
+        type: DiscoverMediaType,
+        tmdbId: Int,
+        seasons: List<Int>,
+        options: SeerrRequestOptions,
+    ): Outcome<SeerrCreatedRequest> {
+        val created = when (val result = seerr.request(type, tmdbId, seasons, options)) {
+            is Outcome.Ok -> result.value
+            is Outcome.Err -> return result
+        }
+        val id = created.id
+        if (id != null && DiscoverRules.needsApproval(created.status)) {
+            val approved = seerr.approve(id)
+            if (approved is Outcome.Err) return approved
+        }
+        return Outcome.Ok(created)
+    }
+
+    suspend fun cancel(requestIds: List<Int>): Outcome<Unit> = seerr.cancel(requestIds)
 
     private companion object {
         const val REQUEST_COUNT = 20

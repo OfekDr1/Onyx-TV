@@ -21,6 +21,12 @@ object DiscoverRules {
     /** Asking for more than two seasons at once risks cloud scraping and rate-limit blocks. */
     fun needsMultiSeasonWarning(selectedCount: Int): Boolean = selectedCount > 2
 
+    /** Seerr's request codes: 1 is waiting for approval, which the app approves straight away. */
+    fun needsApproval(requestStatus: Int?): Boolean = requestStatus == 1
+
+    /** Seerr's request codes: 1 pending and 2 approved requests are still active and can be cancelled. */
+    fun isActiveRequest(requestStatus: Int?): Boolean = requestStatus == 1 || requestStatus == 2
+
     /** Seerr's `media.status` codes: 5 available, 3 and 4 downloading, anything else still waiting. */
     fun requestProgressFromSeerr(code: Int?): RequestProgress = when (code) {
         5 -> RequestProgress.AVAILABLE
@@ -37,6 +43,25 @@ object DiscoverRules {
     /** Time from [nowMillis] until the estimated completion, never negative. */
     fun remainingMillis(estimatedCompletionMillis: Long?, nowMillis: Long): Long? =
         estimatedCompletionMillis?.let { (it - nowMillis).coerceAtLeast(0L) }
+
+    /** Time until a download finishes: its estimated completion when Seerr gives one, otherwise its time left. */
+    fun downloadRemainingMillis(estimatedCompletionMillis: Long?, timeLeft: String?, nowMillis: Long): Long? =
+        remainingMillis(estimatedCompletionMillis, nowMillis) ?: timeLeftMillis(timeLeft)
+
+    private val TIME_LEFT = Regex("""(?:(\d+)\.)?(\d+):(\d{1,2}):(\d{1,2})(?:\.\d+)?""")
+
+    /** Radarr and Sonarr's time left: "HH:MM:SS" or "d.HH:MM:SS". Null when the text does not parse. */
+    fun timeLeftMillis(text: String?): Long? {
+        val match = TIME_LEFT.matchEntire(text?.trim().orEmpty()) ?: return null
+        val (days, hours, minutes, seconds) = match.destructured
+        val totalSeconds = (days.toLongOrNull() ?: 0L) * 86_400L +
+            hours.toLong() * 3_600L + minutes.toLong() * 60L + seconds.toLong()
+        return totalSeconds * 1_000L
+    }
+
+    /** Seerr's language for titles and overviews: Hebrew for a Hebrew locale ("he", or the older "iw"), English otherwise. */
+    fun seerrLanguage(localeLanguage: String?): String =
+        if (localeLanguage == "he" || localeLanguage == "iw") "he" else "en"
 
     /**
      * Merges per-title recommendation lists into one shelf. Lists are taken round-robin so one

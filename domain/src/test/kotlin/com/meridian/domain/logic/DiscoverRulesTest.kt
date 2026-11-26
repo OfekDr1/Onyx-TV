@@ -24,6 +24,16 @@ class DiscoverRulesTest {
     }
 
     @Test
+    fun pendingRequestsNeedApprovalAndOnlyOpenRequestsCanBeCancelled() {
+        assertEquals(true, DiscoverRules.needsApproval(1))
+        assertEquals(false, DiscoverRules.needsApproval(2))
+        assertEquals(true, DiscoverRules.isActiveRequest(1))
+        assertEquals(true, DiscoverRules.isActiveRequest(2))
+        assertEquals(false, DiscoverRules.isActiveRequest(3))
+        assertEquals(false, DiscoverRules.isActiveRequest(null))
+    }
+
+    @Test
     fun onlyNotRequestedAndPartialSeasonsCanBeRequested() {
         assertEquals(true, DiscoverRules.isSeasonRequestable(MediaRequestStatus.NONE))
         assertEquals(true, DiscoverRules.isSeasonRequestable(MediaRequestStatus.PARTIALLY_AVAILABLE))
@@ -49,6 +59,30 @@ class DiscoverRulesTest {
         assertEquals(600L, DiscoverRules.remainingMillis(estimatedCompletionMillis = 1_600L, nowMillis = 1_000L))
         assertEquals(0L, DiscoverRules.remainingMillis(estimatedCompletionMillis = 500L, nowMillis = 1_000L))
         assertNull(DiscoverRules.remainingMillis(estimatedCompletionMillis = null, nowMillis = 1_000L))
+    }
+
+    @Test
+    fun timeLeftReadsHoursMinutesSecondsWithOptionalDays() {
+        assertEquals(14L * 60_000L + 5_000L, DiscoverRules.timeLeftMillis("00:14:05"))
+        assertEquals(86_400_000L + 2 * 3_600_000L + 3 * 60_000L + 4_000L, DiscoverRules.timeLeftMillis("1.02:03:04"))
+        assertEquals(60_000L, DiscoverRules.timeLeftMillis("00:01:00.5000000"))
+        assertNull(DiscoverRules.timeLeftMillis("soon"))
+        assertNull(DiscoverRules.timeLeftMillis(null))
+    }
+
+    @Test
+    fun remainingTimePrefersTheEstimateAndFallsBackToTimeLeft() {
+        assertEquals(600L, DiscoverRules.downloadRemainingMillis(1_600L, "00:30:00", nowMillis = 1_000L))
+        assertEquals(120_000L, DiscoverRules.downloadRemainingMillis(null, "00:02:00", nowMillis = 1_000L))
+        assertNull(DiscoverRules.downloadRemainingMillis(null, null, nowMillis = 1_000L))
+    }
+
+    @Test
+    fun hebrewLocalesGetHebrewSeerrContent() {
+        assertEquals("he", DiscoverRules.seerrLanguage("he"))
+        assertEquals("he", DiscoverRules.seerrLanguage("iw"))
+        assertEquals("en", DiscoverRules.seerrLanguage("en"))
+        assertEquals("en", DiscoverRules.seerrLanguage(null))
     }
 
     @Test

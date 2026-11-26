@@ -56,7 +56,6 @@ import com.meridian.domain.model.Season
 import com.meridian.domain.model.VodTrailer
 import com.meridian.tv.R
 import com.meridian.tv.player.openInExternalPlayer
-import com.meridian.tv.player.openTrailer
 import com.meridian.tv.ui.components.ButtonStyle
 import com.meridian.tv.ui.components.EmptyState
 import com.meridian.tv.ui.components.FocusMemoryScope
@@ -65,10 +64,13 @@ import com.meridian.tv.ui.components.LoadingBox
 import com.meridian.tv.ui.components.MButton
 import com.meridian.tv.ui.components.MChip
 import com.meridian.tv.ui.components.ProgressLine
+import com.meridian.tv.ui.components.TrailerOverlay
+import com.meridian.tv.ui.components.TrailerOverlayDialog
 import com.meridian.tv.ui.components.accentContent
 import com.meridian.tv.ui.components.dimContent
 import com.meridian.tv.ui.components.focusEnterTarget
 import com.meridian.tv.ui.components.focusMemory
+import com.meridian.tv.ui.components.rememberTrailerOverlay
 import com.meridian.tv.ui.theme.Dimens
 import com.meridian.tv.ui.theme.Palette
 import com.meridian.tv.ui.theme.Type
@@ -88,8 +90,12 @@ fun MovieDetailScreen(onPlay: (PlaybackRequest) -> Unit, onBack: () -> Unit, vie
         onPauseOrDispose { }
     }
     val item = state.item
+    val trailerOverlay = rememberTrailerOverlay()
     FocusMemoryScope {
         Box(Modifier.fillMaxSize().background(Palette.Background)) {
+            trailerOverlay.url.value?.let { url ->
+                TrailerOverlayDialog(title = item?.name.orEmpty(), trailerUrl = url, onClose = trailerOverlay::close)
+            }
             when {
                 item != null -> {
                     Backdrop(item.backdropUrl ?: item.thumbUrl, heightFraction = 1f)
@@ -152,8 +158,8 @@ fun MovieDetailScreen(onPlay: (PlaybackRequest) -> Unit, onBack: () -> Unit, vie
                                     MButton(
                                         text = stringResource(R.string.action_watch_trailer),
                                         icon = Icons.Rounded.Movie,
-                                        onClick = { context.playTrailer(target, onPlay) },
-                                        modifier = Modifier.focusMemory("trailer"),
+                                        onClick = { context.playTrailer(target, onPlay, trailerOverlay) },
+                                        modifier = Modifier.focusMemory("trailer").focusRequester(trailerOverlay.buttonFocus),
                                     )
                                 }
                                 if (item.canResume) {
@@ -186,6 +192,7 @@ fun SeriesDetailScreen(onPlay: (PlaybackRequest) -> Unit, onBack: () -> Unit, vi
     val state by viewModel.state.collectAsStateWithLifecycle()
     val trailer by viewModel.trailer.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val trailerOverlay = rememberTrailerOverlay()
     LifecycleResumeEffect(Unit) {
         viewModel.refresh()
         onPauseOrDispose { }
@@ -193,6 +200,9 @@ fun SeriesDetailScreen(onPlay: (PlaybackRequest) -> Unit, onBack: () -> Unit, vi
     FocusMemoryScope {
         Box(Modifier.fillMaxSize().background(Palette.Background)) {
             val series = state.series
+            trailerOverlay.url.value?.let { url ->
+                TrailerOverlayDialog(title = series?.name.orEmpty(), trailerUrl = url, onClose = trailerOverlay::close)
+            }
             when {
                 state.loading -> LoadingBox()
                 state.seasons.isEmpty() -> EmptyState(
@@ -220,8 +230,8 @@ fun SeriesDetailScreen(onPlay: (PlaybackRequest) -> Unit, onBack: () -> Unit, vi
                                 MButton(
                                     text = stringResource(R.string.action_watch_trailer),
                                     icon = Icons.Rounded.Movie,
-                                    onClick = { context.playTrailer(target, onPlay) },
-                                    modifier = Modifier.padding(top = 8.dp).focusMemory("trailer"),
+                                    onClick = { context.playTrailer(target, onPlay, trailerOverlay) },
+                                    modifier = Modifier.padding(top = 8.dp).focusMemory("trailer").focusRequester(trailerOverlay.buttonFocus),
                                 )
                             }
                         }
@@ -240,11 +250,11 @@ fun SeriesDetailScreen(onPlay: (PlaybackRequest) -> Unit, onBack: () -> Unit, vi
     }
 }
 
-/** A local trailer plays in the built-in player; a web trailer opens in the TV's own app for it. */
-private fun Context.playTrailer(trailer: VodTrailer, onPlay: (PlaybackRequest) -> Unit) {
+/** A local trailer plays in the built-in player; a remote one plays in the trailer overlay. */
+private fun Context.playTrailer(trailer: VodTrailer, onPlay: (PlaybackRequest) -> Unit, overlay: TrailerOverlay) {
     when (trailer) {
         is VodTrailer.Local -> onPlay(PlaybackRequest.Vod(trailer.itemId, fromStart = true))
-        is VodTrailer.Remote -> openTrailer(trailer.url)
+        is VodTrailer.Remote -> overlay.play(this, trailer.url)
     }
 }
 

@@ -8,6 +8,7 @@ import com.meridian.data.remote.seerr.SeerrApiFactory
 import com.meridian.data.remote.seerr.SeerrMapper
 import com.meridian.data.remote.seerr.SeerrRequestDto
 import com.meridian.data.settings.AppPreferences
+import com.meridian.domain.logic.DiscoverRules
 import com.meridian.domain.model.AppError
 import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.DiscoverMediaType
@@ -15,10 +16,15 @@ import com.meridian.domain.model.DiscoverPage
 import com.meridian.domain.model.DiscoverSource
 import com.meridian.domain.model.MyRequest
 import com.meridian.domain.model.Outcome
+import com.meridian.domain.model.SeerrCreatedRequest
 import com.meridian.domain.model.SeerrGenre
+import com.meridian.domain.model.SeerrQualityProfile
+import com.meridian.domain.model.SeerrRequestOptions
+import com.meridian.domain.model.SeerrServer
 import com.meridian.domain.model.SeerrSettings
 import com.meridian.domain.repository.SeerrRepository
 import com.meridian.domain.util.AppDispatchers
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.async
@@ -45,21 +51,32 @@ class SeerrRepositoryImpl @Inject constructor(
     }
 
     override suspend fun trending(page: Int): Outcome<DiscoverPage> = call {
-        SeerrMapper.page(trending(page))
+        SeerrMapper.page(trending(page, seerrLanguage()))
     }
 
     override suspend fun feed(source: DiscoverSource, page: Int): Outcome<DiscoverPage> = call {
+        val language = seerrLanguage()
         when (source) {
-            is DiscoverSource.Movies -> SeerrMapper.page(discoverMovies(page, source.genreId, source.sort.wire), DiscoverMediaType.MOVIE)
-            is DiscoverSource.Shows -> SeerrMapper.page(discoverTv(page, source.genreId, source.sort.wire), DiscoverMediaType.TV)
+            is DiscoverSource.Movies -> SeerrMapper.page(
+                discoverMovies(page, language, source.genreId, source.sort.wire),
+                DiscoverMediaType.MOVIE,
+            )
+            is DiscoverSource.Shows -> SeerrMapper.page(
+                discoverTv(page, language, source.genreId, source.sort.wire),
+                DiscoverMediaType.TV,
+            )
             is DiscoverSource.Upcoming -> SeerrMapper.page(
-                if (source.type == DiscoverMediaType.MOVIE) upcomingMovies(page) else upcomingTv(page),
+                if (source.type == DiscoverMediaType.MOVIE) upcomingMovies(page, language) else upcomingTv(page, language),
                 source.type,
             )
-            is DiscoverSource.Network -> SeerrMapper.page(tvNetwork(source.networkId, page), DiscoverMediaType.TV)
-            is DiscoverSource.Studio -> SeerrMapper.page(movieStudio(source.studioId, page), DiscoverMediaType.MOVIE)
+            is DiscoverSource.Network -> SeerrMapper.page(tvNetwork(source.networkId, page, language), DiscoverMediaType.TV)
+            is DiscoverSource.Studio -> SeerrMapper.page(movieStudio(source.studioId, page, language), DiscoverMediaType.MOVIE)
             is DiscoverSource.Language -> SeerrMapper.page(
-                if (source.type == DiscoverMediaType.MOVIE) movieLanguage(source.code, page) else tvLanguage(source.code, page),
+                if (source.type == DiscoverMediaType.MOVIE) {
+                    movieLanguage(source.code, page, language)
+                } else {
+                    tvLanguage(source.code, page, language)
+                },
                 source.type,
             )
         }
@@ -73,13 +90,14 @@ class SeerrRepositoryImpl @Inject constructor(
             val tmdbId = media.tmdbId ?: return@mapNotNull null
             Triple(dto, type, tmdbId)
         }
+        val language = seerrLanguage()
         coroutineScope {
             refs.map { (dto, type, tmdbId) ->
                 async {
                     // A title that fails to load still shows its download, just without a name or poster.
-                    val details = runCatching { if (type == DiscoverMediaType.MOVIE) movie(tmdbId) else tv(tmdbId) }
+                    val details = runCatching { if (type == DiscoverMediaType.MOVIE) movie(tmdbId, language) else tv(tmdbId, language) }
                         .getOrNull()
-                        ?.let { SeerrMapper.item(it, type) }
+                        ?.let { SeerrMapper.item(it, type, now) }
                     SeerrMapper.myRequest(dto, type, tmdbId, details, now)
                 }
             }.awaitAll()
@@ -87,28 +105,103 @@ class SeerrRepositoryImpl @Inject constructor(
     }
 
     override suspend fun genres(type: DiscoverMediaType): Outcome<List<SeerrGenre>> = call {
-        (if (type == DiscoverMediaType.MOVIE) movieGenres() else tvGenres()).map { SeerrGenre(it.id, it.name) }
+        val language = seerrLanguage()
+        (if (type == DiscoverMediaType.MOVIE) movieGenres(language) else tvGenres(language)).map { SeerrGenre(it.id, it.name) }
     }
 
     override suspend fun search(query: String, page: Int): Outcome<DiscoverPage> = call {
-        SeerrMapper.page(search(query, page))
+        SeerrMapper.page(search(query, page, seerrLanguage()))
     }
 
     override suspend fun details(type: DiscoverMediaType, tmdbId: Int): Outcome<DiscoverItem> = call {
-        val dto = if (type == DiscoverMediaType.MOVIE) movie(tmdbId) else tv(tmdbId)
-        SeerrMapper.item(dto, type) ?: throw AppException(AppError.NotFound)
+        val now = System.currentTimeMillis()
+        val dto = if (type == DiscoverMediaType.MOVIE) movie(tmdbId, seerrLanguage()) else tv(tmdbId, seerrLanguage())
+        SeerrMapper.item(dto, type, now) ?: throw AppException(AppError.NotFound)
     }
 
     override suspend fun recommendations(type: DiscoverMediaType, tmdbId: Int): Outcome<List<DiscoverItem>> = call {
-        val page = if (type == DiscoverMediaType.MOVIE) movieRecommendations(tmdbId) else tvRecommendations(tmdbId)
+        val language = seerrLanguage()
+        val page = if (type == DiscoverMediaType.MOVIE) {
+            movieRecommendations(tmdbId, language = language)
+        } else {
+            tvRecommendations(tmdbId, language = language)
+        }
         SeerrMapper.items(page.results, type)
     }
 
-    override suspend fun request(type: DiscoverMediaType, tmdbId: Int, seasons: List<Int>): Outcome<Unit> = call {
-        val body = SeerrRequestDto(type.wire, tmdbId, seasons.takeIf { type == DiscoverMediaType.TV })
+    override suspend fun requestServers(type: DiscoverMediaType): Outcome<List<SeerrServer>> = call {
+        val isMovie = type == DiscoverMediaType.MOVIE
+        val servers = if (isMovie) radarrServers() else sonarrServers()
+        coroutineScope {
+            servers.map { summary ->
+                async {
+                    // The list endpoint has no profiles, so the detail call supplies them.
+                    val detail = runCatching {
+                        if (isMovie) radarrServer(summary.id) else sonarrServer(summary.id)
+                    }.getOrNull()
+                    val server = SeerrMapper.server(detail ?: summary)
+                    if (server.profiles.isNotEmpty()) {
+                        server
+                    } else {
+                        // Without profiles, the settings endpoint still gives the active profile and folder.
+                        val settings = runCatching {
+                            (if (isMovie) radarrSettings() else sonarrSettings()).firstOrNull { it.id == summary.id }
+                        }.getOrNull()
+                        server.withSettings(settings?.let(SeerrMapper::server))
+                    }
+                }
+            }.awaitAll()
+        }
+    }
+
+    /** Fills what the server lacks from its settings, so a valid active profile is always offered. */
+    private fun SeerrServer.withSettings(settings: SeerrServer?): SeerrServer {
+        if (settings == null) return this
+        val activeId = activeProfileId ?: settings.activeProfileId
+        val offered = profiles.ifEmpty { settings.profiles }
+            .ifEmpty { activeId?.let { listOf(SeerrQualityProfile(it, "Profile $it")) }.orEmpty() }
+        return copy(
+            activeProfileId = activeId,
+            activeDirectory = activeDirectory ?: settings.activeDirectory,
+            profiles = offered,
+            rootFolders = rootFolders.ifEmpty { settings.rootFolders },
+        )
+    }
+
+    override suspend fun request(
+        type: DiscoverMediaType,
+        tmdbId: Int,
+        seasons: List<Int>,
+        options: SeerrRequestOptions,
+    ): Outcome<SeerrCreatedRequest> = call {
+        val body = SeerrRequestDto(
+            mediaType = type.wire,
+            mediaId = tmdbId,
+            seasons = seasons.takeIf { type == DiscoverMediaType.TV },
+            serverId = options.serverId,
+            profileId = options.profileId,
+            rootFolder = options.rootFolder,
+        )
         val response = createRequest(body)
         if (!response.isSuccessful) throw AppException(httpError(response.code()))
+        val created = response.body()
+        SeerrCreatedRequest(created?.id, created?.status)
     }
+
+    override suspend fun approve(requestId: Int): Outcome<Unit> = call {
+        val response = approveRequest(requestId)
+        if (!response.isSuccessful) throw AppException(httpError(response.code()))
+    }
+
+    override suspend fun cancel(requestIds: List<Int>): Outcome<Unit> = call {
+        requestIds.forEach { id ->
+            val response = deleteRequest(id)
+            if (!response.isSuccessful) throw AppException(httpError(response.code()))
+        }
+    }
+
+    /** Seerr's `language` for titles: Hebrew when the app runs in Hebrew, English otherwise. */
+    private fun seerrLanguage(): String = DiscoverRules.seerrLanguage(Locale.getDefault().language)
 
     /** Runs one Seerr call against the stored server. Nothing is sent when no server is configured. */
     private suspend fun <T> call(block: suspend SeerrApi.() -> T): Outcome<T> = withContext(dispatchers.io) {

@@ -57,6 +57,16 @@ data class SeerrSeasonDto(
 data class SeerrMediaInfoDto(
     @SerialName("status") val status: Int? = null,
     @SerialName("seasons") val seasons: List<SeerrSeasonStatusDto>? = null,
+    @SerialName("requests") val requests: List<SeerrRequestRefDto>? = null,
+    @SerialName("downloadStatus") val downloadStatus: List<SeerrDownloadDto>? = null,
+    @SerialName("downloadStatus4k") val downloadStatus4k: List<SeerrDownloadDto>? = null,
+)
+
+/** A request the viewer or anyone else made for a title, as listed in `mediaInfo.requests`. */
+@Serializable
+data class SeerrRequestRefDto(
+    @SerialName("id") val id: Int? = null,
+    @SerialName("status") val status: Int? = null,
 )
 
 /** Seerr's own record of one season: its number and availability code. */
@@ -91,6 +101,7 @@ data class SeerrRequestMediaDto(
     @SerialName("mediaType") val mediaType: String? = null,
     @SerialName("status") val status: Int? = null,
     @SerialName("downloadStatus") val downloadStatus: List<SeerrDownloadDto>? = null,
+    @SerialName("downloadStatus4k") val downloadStatus4k: List<SeerrDownloadDto>? = null,
 )
 
 /** One active download. Sizes are in bytes; the estimate is an ISO-8601 timestamp. */
@@ -109,4 +120,39 @@ data class SeerrRequestDto(
     @SerialName("mediaType") val mediaType: String,
     @SerialName("mediaId") val mediaId: Int,
     @SerialName("seasons") val seasons: List<Int>? = null,
+    @SerialName("serverId") val serverId: Int? = null,
+    @SerialName("profileId") val profileId: Int? = null,
+    @SerialName("rootFolder") val rootFolder: String? = null,
+)
+
+/** A Radarr or Sonarr server. The list endpoint leaves out [profiles] and [rootFolders]; the detail endpoint fills them. */
+@Serializable
+data class SeerrServiceDto(
+    @SerialName("id") val id: Int,
+    @SerialName("name") val name: String? = null,
+    @SerialName("isDefault") val isDefault: Boolean = false,
+    @SerialName("activeProfileId") val activeProfileId: Int? = null,
+    @SerialName("activeDirectory") val activeDirectory: String? = null,
+    @SerialName("profiles") val profiles: List<SeerrQualityProfileDto> = emptyList(),
+    @SerialName("rootFolders") val rootFolders: List<SeerrRootFolderDto> = emptyList(),
+    @SerialName("server") val server: SeerrServiceBodyDto? = null,
+)
+
+/** A nested `server` object some Seerr versions wrap the profiles and folders in. */
+@Serializable
+data class SeerrServiceBodyDto(
+    @SerialName("profiles") val profiles: List<SeerrQualityProfileDto> = emptyList(),
+    @SerialName("rootFolders") val rootFolders: List<SeerrRootFolderDto> = emptyList(),
+)
+
+@Serializable
+data class SeerrQualityProfileDto(
+    @SerialName("id") val id: Int? = null,
+    @SerialName("name") val name: String? = null,
+)
+
+@Serializable
+data class SeerrRootFolderDto(
+    @SerialName("id") val id: Int? = null,
+    @SerialName("path") val path: String? = null,
 )

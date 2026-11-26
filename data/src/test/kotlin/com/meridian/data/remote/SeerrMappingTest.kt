@@ -4,11 +4,15 @@ import com.meridian.data.remote.seerr.SeerrMapper
 import com.meridian.data.remote.seerr.SeerrMediaDto
 import com.meridian.data.remote.seerr.SeerrMediaRequestDto
 import com.meridian.data.remote.seerr.SeerrPageDto
+import com.meridian.data.remote.seerr.SeerrServiceDto
 import com.meridian.data.remote.seerr.SeerrVideoDto
 import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.DiscoverMediaType
+import com.meridian.domain.model.DownloadStatus
 import com.meridian.domain.model.MediaRequestStatus
 import com.meridian.domain.model.RequestProgress
+import com.meridian.domain.model.SeerrQualityProfile
+import com.meridian.domain.model.SeerrRootFolder
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlin.test.assertEquals
@@ -149,5 +153,68 @@ class SeerrMappingTest {
         assertEquals(MediaRequestStatus.NONE, page.items[3].status)
         assertNull(page.items[3].posterUrl)
         assertNull(page.items[3].rating)
+    }
+
+    @Test
+    fun onlyPendingAndApprovedRequestsAreKeptForCancelling() {
+        val movie = """
+            {"id":603,"mediaType":"movie","title":"The Matrix",
+             "mediaInfo":{"status":3,"requests":[
+               {"id":7,"status":3},{"id":8,"status":1},{"id":9,"status":2},{"id":null,"status":2}
+             ]}}
+        """.trimIndent()
+        val item = SeerrMapper.item(json.decodeFromString(SeerrMediaDto.serializer(), movie))!!
+
+        assertEquals(listOf(8, 9), item.requestIds)
+    }
+
+    @Test
+    fun serversKeepTheirProfilesAndFolders() {
+        val radarr = """
+            {"id":2,"name":"Radarr 4K","isDefault":true,"activeProfileId":6,"activeDirectory":"/movies",
+             "profiles":[{"id":6,"name":"HD-1080p"},{"name":"No id"}],
+             "rootFolders":[{"id":1,"path":"/movies"}]}
+        """.trimIndent()
+        val server = SeerrMapper.server(json.decodeFromString(SeerrServiceDto.serializer(), radarr))
+
+        assertEquals("Radarr 4K", server.name)
+        assertEquals(true, server.isDefault)
+        assertEquals(6, server.activeProfileId)
+        assertEquals(listOf(SeerrQualityProfile(6, "HD-1080p")), server.profiles)
+        assertEquals(listOf(SeerrRootFolder(1, "/movies")), server.rootFolders)
+    }
+
+    @Test
+    fun titleDownloadsCountStandardAnd4kCopies() {
+        val movie = """
+            {"id":603,"mediaType":"movie","title":"The Matrix",
+             "mediaInfo":{"status":3,
+               "downloadStatus":[{"size":1000,"sizeLeft":500,"timeLeft":"00:14:00"}],
+               "downloadStatus4k":[{"size":1000,"sizeLeft":1000,"timeLeft":"1.02:00:00"}]}}
+        """.trimIndent()
+        val item = SeerrMapper.item(json.decodeFromString(SeerrMediaDto.serializer(), movie), nowMillis = 0L)!!
+
+        assertEquals(DownloadStatus(progress = 0.25f, remainingMillis = 26L * 3_600_000L), item.download)
+    }
+
+    @Test
+    fun requestsWithoutSizesStillShowTimeLeftAndNoProgress() {
+        val dto = json.decodeFromString(
+            SeerrMediaRequestDto.serializer(),
+            """{"media":{"tmdbId":1,"mediaType":"movie","status":3,"downloadStatus":[{"timeLeft":"01:20:00"}]}}""",
+        )
+        val mapped = SeerrMapper.myRequest(dto, DiscoverMediaType.MOVIE, 1, null, 0L)
+
+        assertEquals(RequestProgress.DOWNLOADING, mapped.state)
+        assertNull(mapped.progress)
+        assertEquals(80L * 60_000L, mapped.remainingMillis)
+    }
+
+    @Test
+    fun titlesWithoutDownloadsHaveNoDownloadStatus() {
+        val movie = """{"id":603,"mediaType":"movie","title":"The Matrix","mediaInfo":{"status":3}}"""
+        val item = SeerrMapper.item(json.decodeFromString(SeerrMediaDto.serializer(), movie), nowMillis = 0L)!!
+
+        assertNull(item.download)
     }
 }

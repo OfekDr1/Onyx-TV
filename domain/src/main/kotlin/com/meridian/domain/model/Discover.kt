@@ -29,6 +29,18 @@ data class DiscoverItem(
     val seasons: List<TvSeason> = emptyList(),
     /** A YouTube (or other web) trailer page, when Seerr lists one. */
     val trailerUrl: String? = null,
+    /** Ids of the viewer's requests for this title that are still pending or approved. */
+    val requestIds: List<Int> = emptyList(),
+    /** The title's active downloads, when Seerr reports any. */
+    val download: DownloadStatus? = null,
+)
+
+/** How far the active downloads of a title have got. Either part may be unknown. */
+data class DownloadStatus(
+    /** Fraction of the download finished, 0 to 1. Null when the sizes are unknown. */
+    val progress: Float? = null,
+    /** Time until the downloads finish. Null when no estimate is known. */
+    val remainingMillis: Long? = null,
 )
 
 /** One regular season of a show and how much of it Seerr already has. */
@@ -94,3 +106,28 @@ data class MyRequest(
 data class TitleRef(val mediaType: DiscoverMediaType, val tmdbId: Int)
 
 data class SeerrSettings(val serverUrl: String, val apiKey: String)
+
+/** A Radarr or Sonarr server Seerr sends downloads to, with the profiles and folders it offers. */
+data class SeerrServer(
+    val id: Int,
+    val name: String,
+    val isDefault: Boolean,
+    val activeProfileId: Int?,
+    val activeDirectory: String?,
+    val profiles: List<SeerrQualityProfile>,
+    val rootFolders: List<SeerrRootFolder>,
+)
+
+data class SeerrQualityProfile(val id: Int, val name: String)
+
+data class SeerrRootFolder(val id: Int, val path: String)
+
+/** The server, quality profile and folder a request is sent with. Null fields let Seerr choose. */
+data class SeerrRequestOptions(
+    val serverId: Int? = null,
+    val profileId: Int? = null,
+    val rootFolder: String? = null,
+)
+
+/** What Seerr answers to a new request: its id and status code. */
+data class SeerrCreatedRequest(val id: Int?, val status: Int?)

@@ -6,7 +6,10 @@ import com.meridian.domain.model.DiscoverPage
 import com.meridian.domain.model.DiscoverSource
 import com.meridian.domain.model.MyRequest
 import com.meridian.domain.model.Outcome
+import com.meridian.domain.model.SeerrCreatedRequest
 import com.meridian.domain.model.SeerrGenre
+import com.meridian.domain.model.SeerrRequestOptions
+import com.meridian.domain.model.SeerrServer
 import com.meridian.domain.model.SeerrSettings
 import kotlinx.coroutines.flow.Flow
 
@@ -36,6 +39,20 @@ interface SeerrRepository {
 
     suspend fun recommendations(type: DiscoverMediaType, tmdbId: Int): Outcome<List<DiscoverItem>>
 
-    /** Requests a title. For shows, [seasons] names the season numbers to request. */
-    suspend fun request(type: DiscoverMediaType, tmdbId: Int, seasons: List<Int> = emptyList()): Outcome<Unit>
+    /** The Radarr (movies) or Sonarr (shows) servers, each with its quality profiles and root folders. */
+    suspend fun requestServers(type: DiscoverMediaType): Outcome<List<SeerrServer>>
+
+    /** Creates a request. For shows, [seasons] names the season numbers to request. */
+    suspend fun request(
+        type: DiscoverMediaType,
+        tmdbId: Int,
+        seasons: List<Int>,
+        options: SeerrRequestOptions,
+    ): Outcome<SeerrCreatedRequest>
+
+    /** Approves a request that is waiting, so Seerr sends it to the download client. */
+    suspend fun approve(requestId: Int): Outcome<Unit>
+
+    /** Deletes the given requests. */
+    suspend fun cancel(requestIds: List<Int>): Outcome<Unit>
 }

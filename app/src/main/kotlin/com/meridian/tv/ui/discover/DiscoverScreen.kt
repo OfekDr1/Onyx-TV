@@ -51,10 +51,12 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
@@ -84,15 +86,16 @@ import com.meridian.tv.ui.theme.Palette
 import com.meridian.tv.ui.theme.Type
 import com.meridian.tv.ui.util.errorText
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 private val CardWidth = 150.dp
 private val CardHeight = 225.dp
-private val HeroHeight = 300.dp
+private val HeroHeight = 190.dp
 internal val StatusBlue = Color(0xFF2563EB)
 internal val StatusAmber = Color(0xFFF59E0B)
 private const val HERO_COUNT = 5
 private const val LOAD_MORE_AHEAD = 4
-private const val REQUESTS_REFRESH_MILLIS = 20_000L
+private const val REQUESTS_REFRESH_MILLIS = 15_000L
 
 /**
  * Seerr's catalogue: a hero spotlight, then rows of titles per tab. Search sits above the tabs and
@@ -167,8 +170,8 @@ private fun DiscoverContent(
         }
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = Dimens.SafeVertical),
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             val search = state.searchResults
@@ -336,7 +339,9 @@ private fun HeroSpotlight(items: List<DiscoverItem>, actions: HomeActions) {
         )
         Box(
             Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(listOf(Palette.Background, Palette.Background.copy(alpha = 0.55f), Color.Transparent)),
+                Brush.horizontalGradient(
+                    listOf(Color.Black.copy(alpha = 0.88f), Color.Black.copy(alpha = 0.55f), Color.Transparent),
+                ),
             ),
         )
         Box(
@@ -345,19 +350,34 @@ private fun HeroSpotlight(items: List<DiscoverItem>, actions: HomeActions) {
             ),
         )
         Column(
-            Modifier.align(Alignment.BottomStart).padding(28.dp).width(640.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.align(Alignment.CenterStart).padding(14.dp).width(640.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(current.title, style = Type.Display, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                current.title,
+                style = Type.Title.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 current.year?.let { Text(it.toString(), style = Type.Caption, color = dimContent()) }
                 current.rating?.let { Text(stringResource(R.string.seerr_rating, it), style = Type.Caption, color = dimContent()) }
                 StatusPill(current.status)
             }
             current.overview?.let {
-                Text(it, style = Type.Body, color = Palette.TextDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    it,
+                    style = Type.Body.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                    color = Palette.TextDim,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
                 MButton(
                     text = stringResource(R.string.discover_hero_action),
                     icon = Icons.Rounded.Info,
@@ -444,34 +464,42 @@ private fun EtaBadge(request: MyRequest) {
         RequestProgress.PENDING -> Badge(label, Palette.SurfaceBright)
         RequestProgress.DOWNLOADING -> Badge(
             label,
-            if (request.remainingMillis == null) Palette.SurfaceBright else StatusBlue,
+            if (request.remainingMillis == null && request.progress == null) Palette.SurfaceBright else StatusBlue,
         )
     }
 }
 
-/** "14m left", "1h 20m left", "Queued", "Ready" or "Almost ready", from the download's estimate. */
+/** "Ready", "Queued", or the download's own time left or percentage. */
 @Composable
-private fun requestEtaLabel(request: MyRequest): String {
-    val remaining = request.remainingMillis
-    return when {
-        request.state == RequestProgress.AVAILABLE -> stringResource(R.string.request_eta_ready)
-        request.state == RequestProgress.PENDING || remaining == null -> stringResource(R.string.request_eta_queued)
-        else -> {
-            val minutes = remaining / 60_000L
-            when {
-                minutes == 0L -> stringResource(R.string.request_eta_finishing)
-                minutes < 60L -> stringResource(R.string.request_eta_minutes, minutes.toInt())
-                else -> stringResource(R.string.request_eta_hours, (minutes / 60L).toInt(), (minutes % 60L).toInt())
-            }
+private fun requestEtaLabel(request: MyRequest): String = when (request.state) {
+    RequestProgress.AVAILABLE -> stringResource(R.string.request_eta_ready)
+    RequestProgress.PENDING -> stringResource(R.string.request_eta_queued)
+    RequestProgress.DOWNLOADING ->
+        downloadEtaLabel(request.progress, request.remainingMillis) ?: stringResource(R.string.request_eta_queued)
+}
+
+/**
+ * The time left, such as "14m left" or "1h 20m left". Without a time, the percentage that has
+ * arrived. Null when neither is known.
+ */
+@Composable
+internal fun downloadEtaLabel(progress: Float?, remainingMillis: Long?): String? {
+    if (remainingMillis != null) {
+        val minutes = remainingMillis / 60_000L
+        return when {
+            minutes == 0L -> stringResource(R.string.request_eta_finishing)
+            minutes < 60L -> stringResource(R.string.request_eta_minutes, minutes.toInt())
+            minutes % 60L == 0L -> stringResource(R.string.request_eta_hours_only, (minutes / 60L).toInt())
+            else -> stringResource(R.string.request_eta_hours, (minutes / 60L).toInt(), (minutes % 60L).toInt())
         }
     }
+    return progress?.let { stringResource(R.string.request_eta_percent, (it * 100f).roundToInt()) }
 }
 
 @Composable
-private fun DownloadBar(progress: Float) {
+internal fun DownloadBar(progress: Float, modifier: Modifier = Modifier.width(CardWidth)) {
     Box(
-        Modifier
-            .width(CardWidth)
+        modifier
             .height(4.dp)
             .clip(RoundedCornerShape(2.dp))
             .background(Palette.SurfaceHigh),

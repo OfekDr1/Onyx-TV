@@ -59,6 +59,8 @@
     <string name="request_eta_queued">ממתין בתור</string>
     <string name="request_eta_ready">זמין לצפייה ✓</string>
     <string name="request_eta_finishing">כמעט מוכן</string>
+    <string name="request_eta_hours_only">נותרו %1$d שע׳</string>
+    <string name="request_eta_percent">%1$d%%</string>
     <string name="discover_empty">אין כאן עדיין מה להציג.</string>
     <string name="discover_load_failed">לא ניתן לטעון את Seerr: %1$s</string>
     <string name="discover_unconfigured_title">Seerr לא הוגדר</string>
@@ -72,6 +74,8 @@
     <string name="seerr_request_failed">הבקשה נכשלה: %1$s</string>
     <string name="action_watch_trailer">צפה בטריילר</string>
     <string name="trailer_app_missing">אין במכשיר אפליקציה שיכולה לפתוח טריילרים.</string>
+    <string name="trailer_close">סגור</string>
+    <string name="trailer_open_youtube">פתח ב-YouTube</string>
     <string name="seerr_seasons">עונות</string>
     <string name="seerr_season_number">עונה %1$d</string>
     <string name="seerr_season_episodes">%1$d פרקים</string>
@@ -81,6 +85,13 @@
     <string name="seerr_multi_warning_message">בקשת הורדה של יותר מ-2 עונות במקביל עלולה לגרום לחסימת סקרפינג (Scraping / Rate-Limit) בענן. מומלץ להוריד עונה-עונה. האם אתה בטוח שברצונך להמשיך?</string>
     <string name="seerr_multi_warning_cancel">ביטול</string>
     <string name="seerr_multi_warning_continue">המשך בכל זאת</string>
+    <string name="seerr_quality_title">בחר פרופיל הורדה</string>
+    <string name="seerr_quality_server">שרת</string>
+    <string name="seerr_quality_none">לשרת זה אין פרופילי הורדה.</string>
+    <string name="seerr_cancel_request">ביטול בקשה</string>
+    <string name="seerr_cancel_title">לבטל את הבקשה?</string>
+    <string name="seerr_cancel_keep">השאר</string>
+    <string name="seerr_cancel_confirm">בטל בקשה</string>
     <string name="nav_search">חיפוש</string>
     <string name="nav_settings">הגדרות</string>
 
