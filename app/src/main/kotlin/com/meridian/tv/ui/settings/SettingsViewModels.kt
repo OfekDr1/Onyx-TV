@@ -14,6 +14,7 @@ import com.meridian.domain.model.KeyAction
 import com.meridian.domain.model.KeyBindings
 import com.meridian.domain.model.Outcome
 import com.meridian.domain.model.RemoteKey
+import com.meridian.domain.model.SeerrSettings
 import com.meridian.domain.model.SourceDraft
 import com.meridian.domain.model.SourceField
 import com.meridian.domain.model.SourceType
@@ -26,8 +27,12 @@ import com.meridian.domain.usecase.DeleteSourceUseCase
 import com.meridian.domain.usecase.DisconnectJellyfinUseCase
 import com.meridian.domain.usecase.ObserveActiveSourceUseCase
 import com.meridian.domain.usecase.ObserveJellyfinSessionUseCase
+import com.meridian.domain.usecase.DisconnectSeerrUseCase
+import com.meridian.domain.usecase.ObserveSeerrSettingsUseCase
 import com.meridian.domain.usecase.ObserveSettingsUseCase
 import com.meridian.domain.usecase.ObserveSourcesUseCase
+import com.meridian.domain.usecase.SaveSeerrSettingsUseCase
+import com.meridian.domain.usecase.TestSeerrConnectionUseCase
 import com.meridian.domain.usecase.ObserveSyncStatusUseCase
 import com.meridian.domain.usecase.RecordingStorageOptionsUseCase
 import com.meridian.domain.usecase.ReloadEpgUseCase
@@ -54,6 +59,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** The result of the last Seerr connection test. */
+sealed interface SeerrTestState {
+    data object Idle : SeerrTestState
+    data object Testing : SeerrTestState
+    data class Connected(val version: String?) : SeerrTestState
+    data class Failed(val error: AppError) : SeerrTestState
+}
+
 data class SettingsUiState(
     val loaded: Boolean = false,
     val sources: List<IptvSource> = emptyList(),
@@ -77,11 +90,47 @@ class SettingsViewModel @Inject constructor(
     private val startBackgroundSync: StartBackgroundSyncUseCase,
     private val reloadEpg: ReloadEpgUseCase,
     private val storageOptions: RecordingStorageOptionsUseCase,
+    observeSeerr: ObserveSeerrSettingsUseCase,
+    private val saveSeerrUseCase: SaveSeerrSettingsUseCase,
+    private val disconnectSeerrUseCase: DisconnectSeerrUseCase,
+    private val testSeerrUseCase: TestSeerrConnectionUseCase,
     private val dispatchers: AppDispatchers,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
     val preferences: StateFlow<AppSettings> =
         observeSettings().stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+
+    val seerr: StateFlow<SeerrSettings?> = observeSeerr().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val _seerrTest = MutableStateFlow<SeerrTestState>(SeerrTestState.Idle)
+    val seerrTest: StateFlow<SeerrTestState> = _seerrTest.asStateFlow()
+
+    /** Stores the Seerr address and key. [onDone] receives false when they are not usable. */
+    fun saveSeerrSettings(serverUrl: String, apiKey: String, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val saved = saveSeerrUseCase(serverUrl, apiKey) is Outcome.Ok
+            if (saved) _seerrTest.value = SeerrTestState.Idle
+            onDone(saved)
+        }
+    }
+
+    fun testSeerrConnection() {
+        val current = seerr.value ?: return
+        viewModelScope.launch {
+            _seerrTest.value = SeerrTestState.Testing
+            _seerrTest.value = when (val result = testSeerrUseCase(current.serverUrl, current.apiKey)) {
+                is Outcome.Ok -> SeerrTestState.Connected(result.value)
+                is Outcome.Err -> SeerrTestState.Failed(result.error)
+            }
+        }
+    }
+
+    fun disconnectSeerr() {
+        viewModelScope.launch {
+            disconnectSeerrUseCase()
+            _seerrTest.value = SeerrTestState.Idle
+        }
+    }
 
     private val _volumes = MutableStateFlow<List<StorageVolume>?>(null)
 

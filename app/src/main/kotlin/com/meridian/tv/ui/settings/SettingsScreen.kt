@@ -80,6 +80,9 @@ fun SettingsScreen(actions: HomeActions, viewModel: SettingsViewModel = hiltView
     val cacheCleared by viewModel.cacheCleared.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<PreferenceDialog?>(null) }
     var storageError by remember { mutableStateOf<Int?>(null) }
+    var seerrEditing by remember { mutableStateOf(false) }
+    val seerr by viewModel.seerr.collectAsStateWithLifecycle()
+    val seerrTest by viewModel.seerrTest.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -193,6 +196,13 @@ fun SettingsScreen(actions: HomeActions, viewModel: SettingsViewModel = hiltView
                         )
                     }
                 }
+                SeerrPanel(
+                    seerr = seerr,
+                    test = seerrTest,
+                    onConfigure = { seerrEditing = true },
+                    onTest = viewModel::testSeerrConnection,
+                    onDisconnect = viewModel::disconnectSeerr,
+                )
                 Panel(stringResource(R.string.settings_sync)) {
                     ListRow({ viewModel.setAutoSync(!settings.autoSyncOnLaunch) }, Modifier.focusMemory("auto-sync")) {
                         Text(
@@ -259,6 +269,13 @@ fun SettingsScreen(actions: HomeActions, viewModel: SettingsViewModel = hiltView
             onStorageError = { storageError = it },
             onBrowse = browseFolders,
             onDismiss = { editing = null },
+        )
+    }
+    if (seerrEditing) {
+        SeerrConnectDialog(
+            initial = seerr,
+            onSave = viewModel::saveSeerrSettings,
+            onDismiss = { seerrEditing = false },
         )
     }
     if (confirmDisconnect) {

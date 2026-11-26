@@ -19,6 +19,7 @@ import com.meridian.domain.model.JellyfinSession
 import com.meridian.domain.model.KeyAction
 import com.meridian.domain.model.KeyBindings
 import com.meridian.domain.model.RemoteKey
+import com.meridian.domain.model.SeerrSettings
 import com.meridian.domain.model.StartScreen
 import com.meridian.domain.model.VodPlayer
 import com.meridian.domain.repository.SettingsRepository
@@ -46,6 +47,29 @@ class AppPreferences @Inject constructor(
     val jellyfinSession: Flow<JellyfinSession?> = store.data.map(::readSession).distinctUntilChanged()
 
     override val settings: Flow<AppSettings> = store.data.map(::readSettings).distinctUntilChanged()
+
+    /** The Seerr server, or null while Discover is not configured. The key is stored encrypted. */
+    val seerrSettings: Flow<SeerrSettings?> = store.data.map(::readSeerr).distinctUntilChanged()
+
+    suspend fun saveSeerr(settings: SeerrSettings) {
+        store.edit { prefs ->
+            prefs[SEERR_URL] = settings.serverUrl
+            prefs[SEERR_KEY] = cipher.encrypt(settings.apiKey)
+        }
+    }
+
+    suspend fun clearSeerr() {
+        store.edit { prefs ->
+            prefs.remove(SEERR_URL)
+            prefs.remove(SEERR_KEY)
+        }
+    }
+
+    private fun readSeerr(prefs: Preferences): SeerrSettings? {
+        val url = prefs[SEERR_URL] ?: return null
+        val key = prefs[SEERR_KEY]?.let(cipher::decrypt)?.takeIf { it.isNotEmpty() } ?: return null
+        return SeerrSettings(url, key)
+    }
 
     override suspend fun current(): AppSettings = settings.first()
 
@@ -176,6 +200,8 @@ class AppPreferences @Inject constructor(
         val JF_USER_ID = stringPreferencesKey("jellyfin_user_id")
         val JF_USER_NAME = stringPreferencesKey("jellyfin_user_name")
         val JF_TOKEN = stringPreferencesKey("jellyfin_token")
+        val SEERR_URL = stringPreferencesKey("seerr_server_url")
+        val SEERR_KEY = stringPreferencesKey("seerr_api_key")
         val LIBRARY_SYNCED_AT = longPreferencesKey("library_synced_at")
         val LANGUAGE = stringPreferencesKey("language")
         val AUTO_SYNC = booleanPreferencesKey("auto_sync_on_launch")

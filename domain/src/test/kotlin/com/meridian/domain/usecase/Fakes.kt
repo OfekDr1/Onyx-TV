@@ -2,6 +2,7 @@ package com.meridian.domain.usecase
 
 import com.meridian.domain.logic.TimeWindow
 import com.meridian.domain.model.AppSettings
+import com.meridian.domain.model.TitleRef
 import com.meridian.domain.model.Channel
 import com.meridian.domain.model.ChannelCategory
 import com.meridian.domain.model.ChannelGroup
@@ -366,6 +367,8 @@ class FakeJellyfinRepository(private val library: List<MediaItem> = emptyList())
     ): Outcome<VodPlayback> = unused()
 
     override suspend fun getExternalStreamUrl(itemId: String): Outcome<String> = unused()
+
+    override suspend fun watchedTitles(limit: Int): Outcome<List<TitleRef>> = unused()
 
     override suspend fun getIntroSegment(itemId: String): IntroSegment? = unused()
 

@@ -1,6 +1,7 @@
 package com.meridian.tv.ui
 
 import com.meridian.domain.model.ChannelGroup
+import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.PlaybackRequest
 
 object Routes {
@@ -10,6 +11,7 @@ object Routes {
     const val SOURCE_EDITOR = "source?id={id}"
     const val JELLYFIN = "jellyfin"
     const val PLAYER = "player/{request}"
+    const val SEERR_DETAIL = "seerr/{mediaType}/{tmdbId}"
 
     const val ARG_ID = "id"
     const val ARG_REQUEST = "request"
@@ -19,6 +21,8 @@ object Routes {
     fun series(id: String) = "series/${PlaybackRoute.hex(id)}"
 
     fun sourceEditor(id: Long?) = "source?id=${id ?: -1L}"
+
+    fun seerrDetail(type: DiscoverMediaType, tmdbId: Int) = "seerr/${type.wire}/$tmdbId"
 
     fun player(request: PlaybackRequest) = "player/${PlaybackRoute.encode(request)}"
 

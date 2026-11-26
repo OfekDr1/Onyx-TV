@@ -11,6 +11,7 @@ import com.meridian.data.repository.ChannelRepositoryImpl
 import com.meridian.data.repository.EpgRepositoryImpl
 import com.meridian.data.repository.JellyfinRepositoryImpl
 import com.meridian.data.repository.RecordingRepositoryImpl
+import com.meridian.data.repository.SeerrRepositoryImpl
 import com.meridian.data.repository.SourceRepositoryImpl
 import com.meridian.data.security.KeystoreSecretCipher
 import com.meridian.data.security.SecretCipher
@@ -21,6 +22,7 @@ import com.meridian.domain.repository.EpgRepository
 import com.meridian.domain.repository.JellyfinRepository
 import com.meridian.domain.repository.RecordingEngine
 import com.meridian.domain.repository.RecordingRepository
+import com.meridian.domain.repository.SeerrRepository
 import com.meridian.domain.repository.SettingsRepository
 import com.meridian.domain.repository.SourceRepository
 import com.meridian.domain.repository.SyncRepository
@@ -134,4 +136,6 @@ abstract class DataBindings {
     @Binds abstract fun secretCipher(impl: KeystoreSecretCipher): SecretCipher
 
     @Binds abstract fun codecSupport(impl: AndroidCodecSupport): CodecSupport
+
+    @Binds abstract fun seerr(impl: SeerrRepositoryImpl): SeerrRepository
 }

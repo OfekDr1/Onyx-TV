@@ -27,7 +27,9 @@ import com.meridian.domain.model.IntroSegment
 import com.meridian.domain.model.JellyfinSession
 import com.meridian.domain.model.MediaItem
 import com.meridian.domain.model.MediaType
+import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.Outcome
+import com.meridian.domain.model.TitleRef
 import com.meridian.domain.model.map
 import com.meridian.domain.model.PlayMethod
 import com.meridian.domain.model.PlaybackProgress
@@ -192,6 +194,36 @@ class JellyfinRepositoryImpl @Inject constructor(
                 rows.map(mapper::toMediaItem)
             }
         }.flowOn(dispatchers.default)
+
+    override suspend fun watchedTitles(limit: Int): Outcome<List<TitleRef>> = withContext(dispatchers.io) {
+        outcomeOf {
+            val session = currentSession() ?: return@outcomeOf emptyList()
+            val api = api(session)
+            suspend fun fetch(filter: String) = api.items(
+                mapOf(
+                    "userId" to session.userId,
+                    "recursive" to "true",
+                    "includeItemTypes" to "Movie,Series",
+                    "filters" to filter,
+                    "sortBy" to "DatePlayed",
+                    "sortOrder" to "Descending",
+                    "limit" to limit.toString(),
+                    "fields" to "ProviderIds",
+                    "enableImageTypes" to "false",
+                    "enableTotalRecordCount" to "false",
+                ),
+            ).items
+            (fetch("IsPlayed") + fetch("IsFavorite")).mapNotNull { dto ->
+                val type = when (dto.type) {
+                    "Movie" -> DiscoverMediaType.MOVIE
+                    "Series" -> DiscoverMediaType.TV
+                    else -> null
+                }
+                val tmdbId = dto.providerIds?.get("Tmdb")?.toIntOrNull()
+                if (type != null && tmdbId != null) TitleRef(type, tmdbId) else null
+            }.distinct()
+        }
+    }
 
     override fun observeContinueWatching(): Flow<List<MediaItem>> =
         vodDao.observeResume().map { rows -> rows.map(JellyfinMapper::toMediaItem) }

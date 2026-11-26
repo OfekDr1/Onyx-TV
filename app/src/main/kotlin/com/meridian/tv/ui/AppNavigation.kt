@@ -23,6 +23,8 @@ import androidx.navigation.navArgument
 import com.meridian.tv.player.PlayerScreen
 import com.meridian.tv.ui.home.HomeActions
 import com.meridian.tv.ui.home.HomeShell
+import com.meridian.tv.ui.discover.SeerrDetailScreen
+import com.meridian.tv.ui.discover.SeerrDetailViewModel
 import com.meridian.tv.ui.home.Section
 import com.meridian.tv.ui.settings.JellyfinConnectScreen
 import com.meridian.tv.ui.settings.SourceEditorScreen
@@ -46,6 +48,7 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
             openSeries = { navController.navigate(Routes.series(it)) { launchSingleTop = true } },
             editSource = { navController.navigate(Routes.sourceEditor(it)) { launchSingleTop = true } },
             connectJellyfin = { navController.navigate(Routes.JELLYFIN) { launchSingleTop = true } },
+            openDiscover = { type, id -> navController.navigate(Routes.seerrDetail(type, id)) { launchSingleTop = true } },
         )
     }
     // Only the screen in front may pop itself, so a repeated request cannot unwind two levels.
@@ -82,6 +85,13 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                 ),
             ) { SourceEditorScreen(onDone = back) }
             composable(Routes.JELLYFIN) { JellyfinConnectScreen(onDone = back) }
+            composable(
+                route = Routes.SEERR_DETAIL,
+                arguments = listOf(
+                    navArgument(SeerrDetailViewModel.ARG_MEDIA_TYPE) { type = NavType.StringType },
+                    navArgument(SeerrDetailViewModel.ARG_TMDB_ID) { type = NavType.StringType },
+                ),
+            ) { SeerrDetailScreen(onBack = back) }
             composable(Routes.PLAYER) {
                 PlayerScreen(
                     onExit = back,

@@ -6,6 +6,7 @@ import com.meridian.domain.model.MediaItem
 import com.meridian.domain.model.MediaType
 import com.meridian.domain.model.Outcome
 import com.meridian.domain.model.PlaybackProgress
+import com.meridian.domain.model.TitleRef
 import com.meridian.domain.model.Season
 import com.meridian.domain.model.TranscodeReason
 import com.meridian.domain.model.VideoQuality
@@ -59,6 +60,9 @@ interface JellyfinRepository {
      * address because such apps receive no request headers. Direct play when the server allows it.
      */
     suspend fun getExternalStreamUrl(itemId: String): Outcome<String>
+
+    /** Movies and series the viewer recently watched or favourited, with their TMDB ids where known. */
+    suspend fun watchedTitles(limit: Int): Outcome<List<TitleRef>>
 
     /** The intro range reported by the server or its Intro Skipper plugin, if any. */
     suspend fun getIntroSegment(itemId: String): IntroSegment?

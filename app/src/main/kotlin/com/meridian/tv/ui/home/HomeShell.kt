@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LiveTv
@@ -59,11 +60,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
+import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.MediaItem
 import com.meridian.domain.model.MediaType
 import com.meridian.domain.model.PlaybackRequest
 import com.meridian.domain.model.StartScreen
 import com.meridian.domain.usecase.ObserveActiveSourceUseCase
+import com.meridian.domain.usecase.ObserveSeerrSettingsUseCase
 import com.meridian.domain.usecase.ObserveJellyfinSessionUseCase
 import com.meridian.domain.usecase.ObserveSettingsUseCase
 import com.meridian.tv.R
@@ -72,6 +75,7 @@ import com.meridian.tv.ui.components.SelectableItem
 import com.meridian.tv.ui.components.focusEnterTarget
 import com.meridian.tv.ui.components.focusMemory
 import com.meridian.tv.ui.components.requestFocusSafely
+import com.meridian.tv.ui.discover.DiscoverScreen
 import com.meridian.tv.ui.guide.GuideScreen
 import com.meridian.tv.ui.live.LiveScreen
 import com.meridian.tv.ui.recordings.RecordingsScreen
@@ -97,6 +101,7 @@ enum class Section(val icon: ImageVector, @param:StringRes val label: Int) {
     GUIDE(Icons.Rounded.CalendarMonth, R.string.nav_guide),
     MOVIES(Icons.Rounded.Movie, R.string.nav_movies),
     SERIES(Icons.Rounded.Tv, R.string.nav_series),
+    DISCOVER(Icons.Rounded.Explore, R.string.nav_discover),
     RECORDINGS(Icons.Rounded.FiberManualRecord, R.string.nav_recordings),
     SEARCH(Icons.Rounded.Search, R.string.nav_search),
     SETTINGS(Icons.Rounded.Settings, R.string.nav_settings),
@@ -123,7 +128,12 @@ class HomeViewModel @Inject constructor(
     observeActiveSource: ObserveActiveSourceUseCase,
     observeSession: ObserveJellyfinSessionUseCase,
     observeSettings: ObserveSettingsUseCase,
+    observeSeerr: ObserveSeerrSettingsUseCase,
 ) : ViewModel() {
+    /** Discover appears in the rail only once a Seerr server is configured. */
+    val discoverVisible: StateFlow<Boolean> =
+        observeSeerr.configured().stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     val startSection: StateFlow<Section?> = combine(
         observeActiveSource(),
         observeSession(),
@@ -139,6 +149,7 @@ class HomeActions(
     val openSeries: (String) -> Unit,
     val editSource: (Long?) -> Unit,
     val connectJellyfin: () -> Unit,
+    val openDiscover: (DiscoverMediaType, Int) -> Unit,
 ) {
     /** Movies and series open their detail page; an episode resumes straight away. */
     fun openMedia(item: MediaItem) = when (item.type) {
@@ -156,6 +167,7 @@ fun HomeShell(
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val startSection by viewModel.startSection.collectAsStateWithLifecycle()
+    val discoverVisible by viewModel.discoverVisible.collectAsStateWithLifecycle()
     var section by rememberSaveable { mutableStateOf<Section?>(null) }
     LaunchedEffect(startSection) {
         if (section == null && startSection != null) section = startSection
@@ -207,11 +219,13 @@ fun HomeShell(
                         Section.SERIES -> LibraryScreen(MediaType.SERIES, actions, onOpenSettings = toSettings)
                         Section.RECORDINGS -> RecordingsScreen(actions)
                         Section.SEARCH -> SearchScreen(actions)
+                        Section.DISCOVER -> DiscoverScreen(actions, onOpenSettings = toSettings)
                         Section.SETTINGS -> SettingsScreen(actions)
                     }
                 }
             }
             NavigationRail(
+                sections = Section.entries.filter { it != Section.DISCOVER || discoverVisible },
                 selected = current,
                 expanded = railFocused,
                 requesters = railRequesters,
@@ -225,6 +239,7 @@ fun HomeShell(
 
 @Composable
 private fun NavigationRail(
+    sections: List<Section>,
     selected: Section,
     expanded: Boolean,
     requesters: Map<Section, FocusRequester>,
@@ -270,7 +285,7 @@ private fun NavigationRail(
             }
         }
         Spacer(Modifier.height(10.dp))
-        for (item in Section.entries) {
+        for (item in sections) {
             if (item == Section.SEARCH) Spacer(Modifier.weight(1f))
             SelectableItem(
                 selected = item == selected,

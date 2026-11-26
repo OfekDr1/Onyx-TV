@@ -62,6 +62,7 @@ data class BaseItemDto(
     @SerialName("ParentThumbItemId") val parentThumbItemId: String? = null,
     @SerialName("ParentThumbImageTag") val parentThumbImageTag: String? = null,
     @SerialName("ChildCount") val childCount: Int? = null,
+    @SerialName("ProviderIds") val providerIds: Map<String, String>? = null,
 )
 
 @Serializable
