@@ -4,6 +4,7 @@ import com.meridian.data.remote.seerr.SeerrMapper
 import com.meridian.data.remote.seerr.SeerrMediaDto
 import com.meridian.data.remote.seerr.SeerrMediaRequestDto
 import com.meridian.data.remote.seerr.SeerrPageDto
+import com.meridian.data.remote.seerr.SeerrVideoDto
 import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.MediaRequestStatus
@@ -125,6 +126,20 @@ class SeerrMappingTest {
         assertEquals(RequestProgress.PENDING, mapped.state)
         assertNull(mapped.progress)
         assertNull(mapped.remainingMillis)
+    }
+
+    @Test
+    fun trailerPrefersYouTubeTrailersAndBuildsMissingUrls() {
+        val videos = listOf(
+            SeerrVideoDto(url = "https://vimeo.com/1", site = "Vimeo", type = "Trailer"),
+            SeerrVideoDto(url = "", key = "abc", site = "YouTube", type = "Teaser"),
+            SeerrVideoDto(url = "https://www.youtube.com/watch?v=xyz", key = "xyz", site = "YouTube", type = "Trailer"),
+        )
+        assertEquals("https://www.youtube.com/watch?v=xyz", SeerrMapper.trailerUrl(videos))
+        assertEquals("https://www.youtube.com/watch?v=abc", SeerrMapper.trailerUrl(videos.take(2)))
+        assertEquals("https://www.youtube.com/watch?v=abc", SeerrMapper.trailerUrl(listOf(videos[1].copy(url = "/relative"))))
+        assertNull(SeerrMapper.trailerUrl(listOf(SeerrVideoDto(url = "https://vimeo.com/1", site = "Vimeo", type = "Trailer"))))
+        assertNull(SeerrMapper.trailerUrl(null))
     }
 
     @Test

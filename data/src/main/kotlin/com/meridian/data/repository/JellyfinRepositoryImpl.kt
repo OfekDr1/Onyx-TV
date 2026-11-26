@@ -38,6 +38,7 @@ import com.meridian.domain.model.StreamSpec
 import com.meridian.domain.model.SubtitleSource
 import com.meridian.domain.model.TranscodeReason
 import com.meridian.domain.model.VideoQuality
+import com.meridian.domain.model.VodTrailer
 import com.meridian.domain.model.VodPlayback
 import com.meridian.domain.repository.JellyfinRepository
 import com.meridian.domain.util.AppDispatchers
@@ -417,6 +418,27 @@ class JellyfinRepositoryImpl @Inject constructor(
         val playback = getPlayback(itemId, startPositionMs = null, transcode = null)
         val token = currentSession()?.accessToken ?: return Outcome.Err(AppError.Unauthorized)
         return playback.map { ExternalStreamUrl.withAccessToken(it.stream.url, token) }
+    }
+
+    /**
+     * A local trailer is preferred, since it plays in the built-in player. Otherwise the first
+     * remote trailer is used. Each lookup is quiet, so a server without trailers still answers.
+     */
+    override suspend fun getTrailer(itemId: String): Outcome<VodTrailer?> = withContext(dispatchers.io) {
+        outcomeOf {
+            val session = requireSession()
+            val api = api(session)
+            val localId = quietly { api.localTrailers(session.userId, itemId).firstOrNull()?.id }
+            val remoteUrl = if (localId != null) {
+                null
+            } else {
+                quietly {
+                    api.items(mapOf("userId" to session.userId, "ids" to itemId, "fields" to "RemoteTrailers"))
+                        .items.firstOrNull()?.remoteTrailers.orEmpty().mapNotNull { it.url?.takeIf(String::isNotBlank) }.firstOrNull()
+                }
+            }
+            localId?.let { VodTrailer.Local(it) } ?: remoteUrl?.let { VodTrailer.Remote(it) }
+        }
     }
 
     private fun MediaSourceDto.languageOf(index: Int?, type: String): String? {

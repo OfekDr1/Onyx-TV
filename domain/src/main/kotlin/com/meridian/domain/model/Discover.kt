@@ -27,6 +27,8 @@ data class DiscoverItem(
     val genreIds: List<Int> = emptyList(),
     /** A show's regular seasons, Specials excluded. Empty for movies. */
     val seasons: List<TvSeason> = emptyList(),
+    /** A YouTube (or other web) trailer page, when Seerr lists one. */
+    val trailerUrl: String? = null,
 )
 
 /** One regular season of a show and how much of it Seerr already has. */

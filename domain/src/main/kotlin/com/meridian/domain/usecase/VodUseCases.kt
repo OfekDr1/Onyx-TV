@@ -15,6 +15,7 @@ import com.meridian.domain.model.ShelfKind
 import com.meridian.domain.model.SyncTarget
 import com.meridian.domain.model.TranscodeReason
 import com.meridian.domain.model.VideoQuality
+import com.meridian.domain.model.VodTrailer
 import com.meridian.domain.model.VodOverview
 import com.meridian.domain.model.VodPlayback
 import com.meridian.domain.model.VodShelf
@@ -124,6 +125,10 @@ class GetVodPlaybackUseCase @Inject constructor(private val jellyfin: JellyfinRe
 
 class ResolveExternalVodUseCase @Inject constructor(private val jellyfin: JellyfinRepository) {
     suspend operator fun invoke(itemId: String): Outcome<String> = jellyfin.getExternalStreamUrl(itemId)
+}
+
+class GetVodTrailerUseCase @Inject constructor(private val jellyfin: JellyfinRepository) {
+    suspend operator fun invoke(itemId: String): Outcome<VodTrailer?> = jellyfin.getTrailer(itemId)
 }
 
 class GetIntroSegmentUseCase @Inject constructor(private val jellyfin: JellyfinRepository) {

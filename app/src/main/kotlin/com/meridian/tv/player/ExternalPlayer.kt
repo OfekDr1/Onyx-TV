@@ -23,3 +23,15 @@ fun Context.openInExternalPlayer(url: String, title: String): Boolean {
         false
     }
 }
+
+/** Opens a web trailer, such as a YouTube page, in whatever app the TV has for it. */
+fun Context.openTrailer(url: String): Boolean {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+    return try {
+        startActivity(intent)
+        true
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(this, R.string.trailer_app_missing, Toast.LENGTH_LONG).show()
+        false
+    }
+}

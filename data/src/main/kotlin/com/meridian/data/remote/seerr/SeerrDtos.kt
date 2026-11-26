@@ -31,7 +31,18 @@ data class SeerrMediaDto(
     @SerialName("genreIds") val genreIds: List<Int>? = null,
     @SerialName("genres") val genres: List<SeerrGenreDto>? = null,
     @SerialName("seasons") val seasons: List<SeerrSeasonDto>? = null,
+    @SerialName("relatedVideos") val relatedVideos: List<SeerrVideoDto>? = null,
     @SerialName("mediaInfo") val mediaInfo: SeerrMediaInfoDto? = null,
+)
+
+/** A trailer or other video Seerr lists for a title. [url] is empty for some sites, which [key] identifies. */
+@Serializable
+data class SeerrVideoDto(
+    @SerialName("url") val url: String? = null,
+    @SerialName("key") val key: String? = null,
+    @SerialName("name") val name: String? = null,
+    @SerialName("site") val site: String? = null,
+    @SerialName("type") val type: String? = null,
 )
 
 @Serializable

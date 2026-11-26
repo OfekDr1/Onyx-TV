@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -53,6 +54,7 @@ import com.meridian.tv.ui.components.SectionLabel
 import com.meridian.tv.ui.components.dimContent
 import com.meridian.tv.ui.components.initialFocus
 import com.meridian.tv.ui.theme.Palette
+import com.meridian.tv.player.openTrailer
 import com.meridian.tv.ui.theme.Type
 import com.meridian.tv.ui.util.errorText
 
@@ -104,23 +106,34 @@ fun SeerrDetailScreen(onBack: () -> Unit, viewModel: SeerrDetailViewModel = hilt
                             )
                         }
                         if (item.mediaType == DiscoverMediaType.MOVIE) {
-                            if (item.status == MediaRequestStatus.NONE) {
-                                MButton(
-                                    text = stringResource(R.string.seerr_request_movie),
-                                    icon = Icons.Rounded.Add,
-                                    style = ButtonStyle.PRIMARY,
-                                    onClick = viewModel::requestMovie,
-                                    modifier = Modifier.padding(top = 6.dp).initialFocus(),
-                                    enabled = !state.requesting,
-                                )
+                            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                if (item.status == MediaRequestStatus.NONE) {
+                                    MButton(
+                                        text = stringResource(R.string.seerr_request_movie),
+                                        icon = Icons.Rounded.Add,
+                                        style = ButtonStyle.PRIMARY,
+                                        onClick = viewModel::requestMovie,
+                                        modifier = Modifier.initialFocus(),
+                                        enabled = !state.requesting,
+                                    )
+                                }
+                                item.trailerUrl?.let { url ->
+                                    MButton(
+                                        text = stringResource(R.string.action_watch_trailer),
+                                        icon = Icons.Rounded.Movie,
+                                        onClick = { context.openTrailer(url) },
+                                    )
+                                }
                             }
                         } else {
                             SeasonSelector(
                                 seasons = item.seasons,
                                 selected = state.selectedSeasons,
                                 requesting = state.requesting,
+                                trailerUrl = item.trailerUrl,
                                 onToggle = viewModel::toggleSeason,
                                 onRequest = viewModel::requestSelectedSeasons,
+                                onTrailer = { context.openTrailer(it) },
                             )
                         }
                         if (state.requested) {
@@ -157,8 +170,10 @@ private fun SeasonSelector(
     seasons: List<TvSeason>,
     selected: Set<Int>,
     requesting: Boolean,
+    trailerUrl: String?,
     onToggle: (Int) -> Unit,
     onRequest: () -> Unit,
+    onTrailer: (String) -> Unit,
 ) {
     val gate = remember { FocusGate() }
     val firstOpen = seasons.indexOfFirst { DiscoverRules.isSeasonRequestable(it.status) }
@@ -177,14 +192,22 @@ private fun SeasonSelector(
                 )
             }
         }
-        MButton(
-            text = stringResource(R.string.seerr_request_seasons, selected.size),
-            icon = Icons.Rounded.Add,
-            style = ButtonStyle.PRIMARY,
-            onClick = onRequest,
-            modifier = Modifier.padding(top = 4.dp),
-            enabled = selected.isNotEmpty() && !requesting,
-        )
+        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MButton(
+                text = stringResource(R.string.seerr_request_seasons, selected.size),
+                icon = Icons.Rounded.Add,
+                style = ButtonStyle.PRIMARY,
+                onClick = onRequest,
+                enabled = selected.isNotEmpty() && !requesting,
+            )
+            trailerUrl?.let { url ->
+                MButton(
+                    text = stringResource(R.string.action_watch_trailer),
+                    icon = Icons.Rounded.Movie,
+                    onClick = { onTrailer(url) },
+                )
+            }
+        }
     }
 }
 

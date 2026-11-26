@@ -11,9 +11,12 @@ import com.meridian.domain.model.Season
 import com.meridian.domain.model.ShelfKind
 import com.meridian.domain.model.SyncState
 import com.meridian.domain.model.VodShelf
+import com.meridian.domain.model.VodTrailer
+import com.meridian.domain.model.getOrNull
 import com.meridian.domain.usecase.GetEpisodesUseCase
 import com.meridian.domain.usecase.GetMediaItemUseCase
 import com.meridian.domain.usecase.GetSeasonsUseCase
+import com.meridian.domain.usecase.GetVodTrailerUseCase
 import com.meridian.domain.usecase.ObserveJellyfinSessionUseCase
 import com.meridian.domain.usecase.ObserveLibraryShelvesUseCase
 import com.meridian.domain.usecase.ObserveSyncStatusUseCase
@@ -28,6 +31,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -82,10 +86,15 @@ class MovieDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val getMediaItem: GetMediaItemUseCase,
     private val resolveExternalVod: ResolveExternalVodUseCase,
+    getTrailer: GetVodTrailerUseCase,
 ) : ViewModel() {
     private val itemId = Routes.itemId(savedStateHandle[Routes.ARG_ID])
     private val _state = MutableStateFlow(MovieUiState())
     val state: StateFlow<MovieUiState> = _state.asStateFlow()
+
+    /** The local or web trailer for the title, when the server has one. */
+    val trailer: StateFlow<VodTrailer?> = flow { emit(getTrailer(itemId).getOrNull()) }
+        .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
     /** The movie as a plain URL for another video app. */
     suspend fun externalStreamUrl(): Outcome<String> = resolveExternalVod(itemId)
@@ -117,10 +126,15 @@ class SeriesDetailViewModel @Inject constructor(
     private val getMediaItem: GetMediaItemUseCase,
     private val getSeasons: GetSeasonsUseCase,
     private val getEpisodes: GetEpisodesUseCase,
+    getTrailer: GetVodTrailerUseCase,
 ) : ViewModel() {
     private val seriesId = Routes.itemId(savedStateHandle[Routes.ARG_ID])
     private val _state = MutableStateFlow(SeriesUiState())
     val state: StateFlow<SeriesUiState> = _state.asStateFlow()
+
+    /** The local or web trailer for the show, when the server has one. */
+    val trailer: StateFlow<VodTrailer?> = flow { emit(getTrailer(seriesId).getOrNull()) }
+        .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
     private val episodeCache = HashMap<String, List<MediaItem>>()
     private var episodesJob: Job? = null

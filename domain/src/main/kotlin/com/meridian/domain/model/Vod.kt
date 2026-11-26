@@ -45,6 +45,14 @@ data class Season(
     val unplayedCount: Int? = null,
 )
 
+/** A trailer for a Jellyfin title: a local file on the server, or a web page such as YouTube. */
+sealed interface VodTrailer {
+    /** A trailer item on the server. It plays in the built-in player like any other video. */
+    data class Local(val itemId: String) : VodTrailer
+
+    data class Remote(val url: String) : VodTrailer
+}
+
 data class IntroSegment(val startMs: Long, val endMs: Long) {
     val isValid: Boolean get() = startMs >= 0 && endMs > startMs
 }

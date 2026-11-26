@@ -10,6 +10,7 @@ import com.meridian.domain.model.TitleRef
 import com.meridian.domain.model.Season
 import com.meridian.domain.model.TranscodeReason
 import com.meridian.domain.model.VideoQuality
+import com.meridian.domain.model.VodTrailer
 import com.meridian.domain.model.VodPlayback
 import kotlinx.coroutines.flow.Flow
 
@@ -60,6 +61,9 @@ interface JellyfinRepository {
      * address because such apps receive no request headers. Direct play when the server allows it.
      */
     suspend fun getExternalStreamUrl(itemId: String): Outcome<String>
+
+    /** A local trailer on the server if there is one, otherwise the first remote trailer, otherwise null. */
+    suspend fun getTrailer(itemId: String): Outcome<VodTrailer?>
 
     /** Movies and series the viewer recently watched or favourited, with their TMDB ids where known. */
     suspend fun watchedTitles(limit: Int): Outcome<List<TitleRef>>

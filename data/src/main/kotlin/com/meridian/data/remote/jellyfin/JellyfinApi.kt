@@ -53,6 +53,13 @@ interface JellyfinApi {
         @QueryMap params: Map<String, String>,
     ): ItemsResponseDto
 
+    /** Trailer files stored alongside the title on the server. An empty list when there are none. */
+    @GET("Users/{userId}/Items/{itemId}/LocalTrailers")
+    suspend fun localTrailers(
+        @Path("userId") userId: String,
+        @Path("itemId") itemId: String,
+    ): List<BaseItemDto>
+
     @POST("Items/{itemId}/PlaybackInfo")
     suspend fun playbackInfo(
         @Path("itemId") itemId: String,

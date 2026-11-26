@@ -70,6 +70,8 @@
     <string name="seerr_request_movie">בקשת סרט</string>
     <string name="seerr_request_sent">הבקשה נשלחה ל-Seerr.</string>
     <string name="seerr_request_failed">הבקשה נכשלה: %1$s</string>
+    <string name="action_watch_trailer">צפה בטריילר</string>
+    <string name="trailer_app_missing">אין במכשיר אפליקציה שיכולה לפתוח טריילרים.</string>
     <string name="seerr_seasons">עונות</string>
     <string name="seerr_season_number">עונה %1$d</string>
     <string name="seerr_season_episodes">%1$d פרקים</string>

@@ -1,5 +1,6 @@
 package com.meridian.tv.ui.vod
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import android.widget.Toast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -51,8 +53,10 @@ import com.meridian.domain.model.MediaItem
 import com.meridian.domain.model.Outcome
 import com.meridian.domain.model.PlaybackRequest
 import com.meridian.domain.model.Season
+import com.meridian.domain.model.VodTrailer
 import com.meridian.tv.R
 import com.meridian.tv.player.openInExternalPlayer
+import com.meridian.tv.player.openTrailer
 import com.meridian.tv.ui.components.ButtonStyle
 import com.meridian.tv.ui.components.EmptyState
 import com.meridian.tv.ui.components.FocusMemoryScope
@@ -76,6 +80,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun MovieDetailScreen(onPlay: (PlaybackRequest) -> Unit, onBack: () -> Unit, viewModel: MovieDetailViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val trailer by viewModel.trailer.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     LifecycleResumeEffect(Unit) {
@@ -143,6 +148,14 @@ fun MovieDetailScreen(onPlay: (PlaybackRequest) -> Unit, onBack: () -> Unit, vie
                                     },
                                     modifier = Modifier.focusMemory("external"),
                                 )
+                                trailer?.let { target ->
+                                    MButton(
+                                        text = stringResource(R.string.action_watch_trailer),
+                                        icon = Icons.Rounded.Movie,
+                                        onClick = { context.playTrailer(target, onPlay) },
+                                        modifier = Modifier.focusMemory("trailer"),
+                                    )
+                                }
                                 if (item.canResume) {
                                     MButton(
                                         text = stringResource(R.string.action_play_from_start),
@@ -171,6 +184,7 @@ fun MovieDetailScreen(onPlay: (PlaybackRequest) -> Unit, onBack: () -> Unit, vie
 @Composable
 fun SeriesDetailScreen(onPlay: (PlaybackRequest) -> Unit, onBack: () -> Unit, viewModel: SeriesDetailViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val trailer by viewModel.trailer.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LifecycleResumeEffect(Unit) {
         viewModel.refresh()
@@ -202,6 +216,14 @@ fun SeriesDetailScreen(onPlay: (PlaybackRequest) -> Unit, onBack: () -> Unit, vi
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.fillMaxWidth(0.7f).padding(top = 8.dp),
                             )
+                            trailer?.let { target ->
+                                MButton(
+                                    text = stringResource(R.string.action_watch_trailer),
+                                    icon = Icons.Rounded.Movie,
+                                    onClick = { context.playTrailer(target, onPlay) },
+                                    modifier = Modifier.padding(top = 8.dp).focusMemory("trailer"),
+                                )
+                            }
                         }
                         Spacer(Modifier.height(10.dp))
                         SeasonTabs(state.seasons, state.selectedSeasonId, viewModel::selectSeason)
@@ -215,6 +237,14 @@ fun SeriesDetailScreen(onPlay: (PlaybackRequest) -> Unit, onBack: () -> Unit, vi
                 }
             }
         }
+    }
+}
+
+/** A local trailer plays in the built-in player; a web trailer opens in the TV's own app for it. */
+private fun Context.playTrailer(trailer: VodTrailer, onPlay: (PlaybackRequest) -> Unit) {
+    when (trailer) {
+        is VodTrailer.Local -> onPlay(PlaybackRequest.Vod(trailer.itemId, fromStart = true))
+        is VodTrailer.Remote -> openTrailer(trailer.url)
     }
 }
 

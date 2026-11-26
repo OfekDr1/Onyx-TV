@@ -29,7 +29,23 @@ object SeerrMapper {
             status = DiscoverRules.statusFromSeerr(dto.mediaInfo?.status),
             genreIds = dto.genreIds ?: dto.genres?.map { it.id }.orEmpty(),
             seasons = seasons(dto),
+            trailerUrl = trailerUrl(dto.relatedVideos),
         )
+    }
+
+    /**
+     * The best YouTube trailer: a trailer first, then a teaser, then any YouTube video. Seerr may
+     * leave the URL empty, so it is built from the key when needed.
+     */
+    fun trailerUrl(videos: List<SeerrVideoDto>?): String? {
+        val list = videos.orEmpty()
+        fun youtube(v: SeerrVideoDto) = v.site.equals("YouTube", ignoreCase = true)
+        val pick = list.firstOrNull { youtube(it) && it.type.equals("Trailer", ignoreCase = true) }
+            ?: list.firstOrNull { youtube(it) && it.type.equals("Teaser", ignoreCase = true) }
+            ?: list.firstOrNull(::youtube)
+            ?: return null
+        val url = pick.url?.takeIf { it.startsWith("http", ignoreCase = true) }
+        return url ?: pick.key?.takeIf { it.isNotBlank() }?.let { "https://www.youtube.com/watch?v=$it" }
     }
 
     /**

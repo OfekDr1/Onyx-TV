@@ -63,6 +63,13 @@ data class BaseItemDto(
     @SerialName("ParentThumbImageTag") val parentThumbImageTag: String? = null,
     @SerialName("ChildCount") val childCount: Int? = null,
     @SerialName("ProviderIds") val providerIds: Map<String, String>? = null,
+    @SerialName("RemoteTrailers") val remoteTrailers: List<MediaUrlDto>? = null,
+)
+
+@Serializable
+data class MediaUrlDto(
+    @SerialName("Url") val url: String? = null,
+    @SerialName("Name") val name: String? = null,
 )
 
 @Serializable

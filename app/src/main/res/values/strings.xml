@@ -70,6 +70,8 @@
     <string name="seerr_request_movie">Request Movie</string>
     <string name="seerr_request_sent">Request sent to Seerr.</string>
     <string name="seerr_request_failed">Request failed: %1$s</string>
+    <string name="action_watch_trailer">Watch Trailer</string>
+    <string name="trailer_app_missing">No app on this TV can open trailers.</string>
     <string name="seerr_seasons">Seasons</string>
     <string name="seerr_season_number">Season %1$d</string>
     <string name="seerr_season_episodes">%1$d episodes</string>

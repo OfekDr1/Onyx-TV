@@ -29,6 +29,7 @@ import com.meridian.domain.model.SyncStatus
 import com.meridian.domain.model.SyncTarget
 import com.meridian.domain.model.TranscodeReason
 import com.meridian.domain.model.VideoQuality
+import com.meridian.domain.model.VodTrailer
 import com.meridian.domain.model.VodPlayback
 import com.meridian.domain.repository.ChannelRepository
 import com.meridian.domain.repository.EpgRepository
@@ -367,6 +368,8 @@ class FakeJellyfinRepository(private val library: List<MediaItem> = emptyList())
     ): Outcome<VodPlayback> = unused()
 
     override suspend fun getExternalStreamUrl(itemId: String): Outcome<String> = unused()
+
+    override suspend fun getTrailer(itemId: String): Outcome<VodTrailer?> = unused()
 
     override suspend fun watchedTitles(limit: Int): Outcome<List<TitleRef>> = unused()
 
