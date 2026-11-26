@@ -217,4 +217,39 @@ class SeerrMappingTest {
 
         assertNull(item.download)
     }
+
+    @Test
+    fun mediaInfoIdIsTheRadarrSonarrMediaId() {
+        val movie = """{"id":603,"mediaType":"movie","title":"The Matrix","mediaInfo":{"id":4411,"status":5}}"""
+        val item = SeerrMapper.item(json.decodeFromString(SeerrMediaDto.serializer(), movie), nowMillis = 0L)!!
+
+        assertEquals(4411, item.mediaId)
+        assertNull(SeerrMapper.item(json.decodeFromString(SeerrMediaDto.serializer(), """{"id":1,"mediaType":"movie"}"""))!!.mediaId)
+    }
+
+    @Test
+    fun snakeCaseDownloadKeysAndDecimalSizesParse() {
+        val movie = """
+            {"id":603,"mediaType":"movie","title":"The Matrix",
+             "mediaInfo":{"status":3,"download_status":[
+               {"size":1.5E9,"size_left":7.5E8,"time_left":"00:14:00","estimated_completion_time":"2026-11-26T10:14:00.123+02:00"}
+             ]}}
+        """.trimIndent()
+        val item = SeerrMapper.item(json.decodeFromString(SeerrMediaDto.serializer(), movie), nowMillis = 0L)!!
+
+        assertEquals(0.5f, item.download?.progress)
+        assertEquals(Instant.parse("2026-11-26T08:14:00.123Z").toEpochMilli(), item.download?.remainingMillis)
+    }
+
+    @Test
+    fun estimatedCompletionWithoutOffsetIsReadAsUtc() {
+        val dto = json.decodeFromString(
+            SeerrMediaRequestDto.serializer(),
+            """{"media":{"status":3,"downloadStatus":[{"estimatedCompletionTime":"2026-11-26T10:30:00"}]}}""",
+        )
+        val now = Instant.parse("2026-11-26T10:00:00Z").toEpochMilli()
+        val mapped = SeerrMapper.myRequest(dto, DiscoverMediaType.MOVIE, 1, null, now)
+
+        assertEquals(30L * 60_000L, mapped.remainingMillis)
+    }
 }

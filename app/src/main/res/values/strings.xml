@@ -91,7 +91,11 @@
     <string name="seerr_cancel_request">Cancel Request</string>
     <string name="seerr_cancel_title">Cancel Request?</string>
     <string name="seerr_cancel_keep">Keep</string>
-    <string name="seerr_cancel_confirm">Cancel Request</string>
+    <string name="seerr_delete_media">Delete from Radarr/Sonarr</string>
+    <string name="seerr_delete_title">Delete from Radarr/Sonarr?</string>
+    <string name="seerr_delete_message">Deleting also removes the title from Radarr or Sonarr and stops its download.</string>
+    <string name="seerr_cancel_delete">Cancel &amp; Delete from Radarr/Sonarr</string>
+    <string name="seerr_cancel_only">Cancel Request in Seerr Only</string>
     <string name="nav_search">Search</string>
     <string name="nav_settings">Settings</string>
 

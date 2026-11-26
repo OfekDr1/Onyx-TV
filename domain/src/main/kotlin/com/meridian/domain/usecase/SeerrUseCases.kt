@@ -98,6 +98,8 @@ class DiscoverCatalogUseCase @Inject constructor(private val seerr: SeerrReposit
 
     suspend fun cancel(requestIds: List<Int>): Outcome<Unit> = seerr.cancel(requestIds)
 
+    suspend fun deleteMedia(mediaId: Int): Outcome<Unit> = seerr.deleteMedia(mediaId)
+
     private companion object {
         const val REQUEST_COUNT = 20
     }

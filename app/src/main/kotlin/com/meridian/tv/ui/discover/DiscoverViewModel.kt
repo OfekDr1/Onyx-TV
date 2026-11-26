@@ -453,9 +453,10 @@ class SeerrDetailViewModel @Inject constructor(
         }
     }
 
-    /** Asks before deleting the active requests for this title. */
+    /** Asks before removing this title. Offered while it has requests or a Seerr media record. */
     fun askCancelRequest() {
-        if (_state.value.item?.requestIds.isNullOrEmpty()) return
+        val item = _state.value.item ?: return
+        if (!DiscoverRules.canRemoveTitle(item.requestIds, item.mediaId, item.status)) return
         _state.update { it.copy(confirmingCancel = true) }
     }
 
@@ -463,23 +464,30 @@ class SeerrDetailViewModel @Inject constructor(
         _state.update { it.copy(confirmingCancel = false) }
     }
 
-    /** Deletes the active requests for this title, then reloads the title so it shows its current state. */
-    fun cancelRequest() {
+    /**
+     * Deletes the active requests for this title and, when [fromArr] is set, the title from Radarr or
+     * Sonarr, which aborts its download. Then reloads the title so it shows its current state.
+     */
+    fun cancelRequest(fromArr: Boolean) {
         val current = _state.value
-        val ids = current.item?.requestIds.orEmpty()
-        if (current.cancelling || ids.isEmpty()) return
+        val item = current.item ?: return
+        val ids = item.requestIds
+        val mediaId = item.mediaId?.takeIf { fromArr }
+        if (current.cancelling || (ids.isEmpty() && mediaId == null)) return
         _state.update { it.copy(confirmingCancel = false, cancelling = true, requestError = null) }
         viewModelScope.launch {
-            when (val result = catalog.cancel(ids)) {
-                is Outcome.Ok -> {
-                    _state.update { state ->
-                        state.copy(cancelling = false, requested = false, item = state.item?.copy(requestIds = emptyList()))
-                    }
-                    val refreshed = catalog.details(type, tmdbId)
-                    if (refreshed is Outcome.Ok) _state.update { it.copy(item = refreshed.value) }
-                }
-                is Outcome.Err -> _state.update { it.copy(cancelling = false, requestError = result.error) }
+            val error = catalog.cancel(ids).errorOrNull()
+                ?: mediaId?.let { catalog.deleteMedia(it).errorOrNull() }
+            _state.update { state ->
+                state.copy(
+                    cancelling = false,
+                    requested = false,
+                    requestError = error,
+                    item = if (error == null) state.item?.copy(requestIds = emptyList()) else state.item,
+                )
             }
+            val refreshed = catalog.details(type, tmdbId)
+            if (refreshed is Outcome.Ok) _state.update { it.copy(item = refreshed.value) }
         }
     }
 

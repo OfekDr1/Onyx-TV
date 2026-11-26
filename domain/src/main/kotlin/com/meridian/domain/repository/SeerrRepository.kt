@@ -55,4 +55,7 @@ interface SeerrRepository {
 
     /** Deletes the given requests. */
     suspend fun cancel(requestIds: List<Int>): Outcome<Unit>
+
+    /** Deletes the title from Radarr or Sonarr, which aborts its download. [mediaId] is Seerr's media record id. */
+    suspend fun deleteMedia(mediaId: Int): Outcome<Unit>
 }

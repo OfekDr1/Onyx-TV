@@ -200,6 +200,11 @@ class SeerrRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun deleteMedia(mediaId: Int): Outcome<Unit> = call {
+        val response = deleteMedia(mediaId)
+        if (!response.isSuccessful) throw AppException(httpError(response.code()))
+    }
+
     /** Seerr's `language` for titles: Hebrew when the app runs in Hebrew, English otherwise. */
     private fun seerrLanguage(): String = DiscoverRules.seerrLanguage(Locale.getDefault().language)
 

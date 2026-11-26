@@ -164,9 +164,11 @@ fun SeerrDetailScreen(onBack: () -> Unit, viewModel: SeerrDetailViewModel = hilt
                                 onTrailer = { trailerOverlay.play(context, it) },
                             )
                         }
-                        if (item.requestIds.isNotEmpty()) {
+                        if (DiscoverRules.canRemoveTitle(item.requestIds, item.mediaId, item.status)) {
                             MButton(
-                                text = stringResource(R.string.seerr_cancel_request),
+                                text = stringResource(
+                                    if (item.requestIds.isNotEmpty()) R.string.seerr_cancel_request else R.string.seerr_delete_media,
+                                ),
                                 style = ButtonStyle.DANGER,
                                 onClick = viewModel::askCancelRequest,
                                 enabled = !state.cancelling,
@@ -202,7 +204,12 @@ fun SeerrDetailScreen(onBack: () -> Unit, viewModel: SeerrDetailViewModel = hilt
         QualityProfileDialog(servers, onConfirm = viewModel::confirmQuality, onDismiss = viewModel::dismissQualityPicker)
     }
     if (state.confirmingCancel) {
-        CancelRequestDialog(onKeep = viewModel::dismissCancelRequest, onCancel = viewModel::cancelRequest)
+        CancelRequestDialog(
+            hasRequests = item?.requestIds?.isNotEmpty() == true,
+            onKeep = viewModel::dismissCancelRequest,
+            onCancelOnly = { viewModel.cancelRequest(fromArr = false) },
+            onCancelAndDelete = { viewModel.cancelRequest(fromArr = true) },
+        )
     }
     trailerOverlay.url.value?.let { url ->
         TrailerOverlayDialog(title = item?.title.orEmpty(), trailerUrl = url, onClose = trailerOverlay::close)
@@ -366,21 +373,41 @@ private fun QualityProfileDialog(
     }
 }
 
-/** Confirms before the viewer's requests are deleted. "Keep" is focused, so a stray OK changes nothing. */
+/**
+ * Confirms before a title is removed. "Keep" is focused, so a stray OK changes nothing. With active
+ * requests the viewer may also cancel only the Seerr requests and leave Radarr or Sonarr alone.
+ */
 @Composable
-private fun CancelRequestDialog(onKeep: () -> Unit, onCancel: () -> Unit) {
+private fun CancelRequestDialog(
+    hasRequests: Boolean,
+    onKeep: () -> Unit,
+    onCancelOnly: () -> Unit,
+    onCancelAndDelete: () -> Unit,
+) {
     MDialog(onDismiss = onKeep, maxWidth = 620.dp) {
-        Text(stringResource(R.string.seerr_cancel_title), style = Type.Headline)
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            stringResource(if (hasRequests) R.string.seerr_cancel_title else R.string.seerr_delete_title),
+            style = Type.Headline,
+        )
+        Text(stringResource(R.string.seerr_delete_message), style = Type.Body, color = Palette.TextDim)
+        Column(Modifier.fillMaxWidth().padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            MButton(
+                text = stringResource(if (hasRequests) R.string.seerr_cancel_delete else R.string.seerr_delete_media),
+                onClick = onCancelAndDelete,
+                style = ButtonStyle.DANGER,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (hasRequests) {
+                MButton(
+                    text = stringResource(R.string.seerr_cancel_only),
+                    onClick = onCancelOnly,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             MButton(
                 text = stringResource(R.string.seerr_cancel_keep),
                 onClick = onKeep,
-                modifier = Modifier.initialFocus(),
-            )
-            MButton(
-                text = stringResource(R.string.seerr_cancel_confirm),
-                onClick = onCancel,
-                style = ButtonStyle.DANGER,
+                modifier = Modifier.fillMaxWidth().initialFocus(),
             )
         }
     }

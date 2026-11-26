@@ -10,7 +10,9 @@ import com.meridian.domain.model.SeerrQualityProfile
 import com.meridian.domain.model.SeerrRootFolder
 import com.meridian.domain.model.SeerrServer
 import com.meridian.domain.model.TvSeason
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
+import java.time.ZoneOffset
 
 /** Turns Seerr responses into domain titles. Artwork is served by TMDB at fixed sizes. */
 object SeerrMapper {
@@ -40,6 +42,7 @@ object SeerrMapper {
                 .filter { DiscoverRules.isActiveRequest(it.status) }
                 .mapNotNull { it.id },
             download = download(downloadsOf(info), nowMillis),
+            mediaId = info?.id,
         )
     }
 
@@ -148,6 +151,12 @@ object SeerrMapper {
         return if (progress == null && remaining == null) null else DownloadStatus(progress, remaining)
     }
 
-    private fun millisOf(timestamp: String?): Long? =
-        timestamp?.let { runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }
+    /** Reads an ISO-8601 timestamp with or without an offset (UTC when none); null when it does not parse. */
+    private fun millisOf(timestamp: String?): Long? {
+        val text = timestamp?.trim().orEmpty()
+        if (text.isEmpty()) return null
+        return runCatching { OffsetDateTime.parse(text).toInstant().toEpochMilli() }
+            .recoverCatching { LocalDateTime.parse(text).toInstant(ZoneOffset.UTC).toEpochMilli() }
+            .getOrNull()
+    }
 }

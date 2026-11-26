@@ -1,7 +1,11 @@
+@file:OptIn(ExperimentalSerializationApi::class)
+
 package com.meridian.data.remote.seerr
 
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNames
 
 @Serializable
 data class SeerrStatusDto(
@@ -54,13 +58,15 @@ data class SeerrSeasonDto(
     @SerialName("airDate") val airDate: String? = null,
 )
 
+/** Seerr's record of a title. [id] is the media id that Radarr or Sonarr is told to delete. */
 @Serializable
 data class SeerrMediaInfoDto(
+    @SerialName("id") val id: Int? = null,
     @SerialName("status") val status: Int? = null,
     @SerialName("seasons") val seasons: List<SeerrSeasonStatusDto>? = null,
     @SerialName("requests") val requests: List<SeerrRequestRefDto>? = null,
-    @SerialName("downloadStatus") val downloadStatus: List<SeerrDownloadDto>? = null,
-    @SerialName("downloadStatus4k") val downloadStatus4k: List<SeerrDownloadDto>? = null,
+    @SerialName("downloadStatus") @JsonNames("download_status") val downloadStatus: List<SeerrDownloadDto>? = null,
+    @SerialName("downloadStatus4k") @JsonNames("download_status_4k") val downloadStatus4k: List<SeerrDownloadDto>? = null,
 )
 
 /** A request the viewer or anyone else made for a title, as listed in `mediaInfo.requests`. */
@@ -101,8 +107,8 @@ data class SeerrRequestMediaDto(
     @SerialName("tmdbId") val tmdbId: Int? = null,
     @SerialName("mediaType") val mediaType: String? = null,
     @SerialName("status") val status: Int? = null,
-    @SerialName("downloadStatus") val downloadStatus: List<SeerrDownloadDto>? = null,
-    @SerialName("downloadStatus4k") val downloadStatus4k: List<SeerrDownloadDto>? = null,
+    @SerialName("downloadStatus") @JsonNames("download_status") val downloadStatus: List<SeerrDownloadDto>? = null,
+    @SerialName("downloadStatus4k") @JsonNames("download_status_4k") val downloadStatus4k: List<SeerrDownloadDto>? = null,
 )
 
 /** One active download. Sizes are in bytes, which can exceed 2 GB; the estimate is an ISO-8601 timestamp. */
@@ -110,10 +116,10 @@ data class SeerrRequestMediaDto(
 data class SeerrDownloadDto(
     @SerialName("title") val title: String? = null,
     @SerialName("size") val size: Double? = null,
-    @SerialName("sizeLeft") val sizeLeft: Double? = null,
+    @SerialName("sizeLeft") @JsonNames("size_left") val sizeLeft: Double? = null,
     @SerialName("status") val status: String? = null,
-    @SerialName("timeLeft") val timeLeft: String? = null,
-    @SerialName("estimatedCompletionTime") val estimatedCompletionTime: String? = null,
+    @SerialName("timeLeft") @JsonNames("time_left") val timeLeft: String? = null,
+    @SerialName("estimatedCompletionTime") @JsonNames("estimated_completion_time") val estimatedCompletionTime: String? = null,
 )
 
 @Serializable

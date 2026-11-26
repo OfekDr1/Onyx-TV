@@ -91,7 +91,11 @@
     <string name="seerr_cancel_request">ביטול בקשה</string>
     <string name="seerr_cancel_title">לבטל את הבקשה?</string>
     <string name="seerr_cancel_keep">השאר</string>
-    <string name="seerr_cancel_confirm">בטל בקשה</string>
+    <string name="seerr_delete_media">מחיקה מ-Radarr/Sonarr</string>
+    <string name="seerr_delete_title">למחוק מ-Radarr/Sonarr?</string>
+    <string name="seerr_delete_message">המחיקה מסירה גם את הכותר מ-Radarr או מ-Sonarr ועוצרת את ההורדה.</string>
+    <string name="seerr_cancel_delete">ביטול ומחיקה מ-Radarr/Sonarr</string>
+    <string name="seerr_cancel_only">ביטול בקשה ב-Seerr בלבד</string>
     <string name="nav_search">חיפוש</string>
     <string name="nav_settings">הגדרות</string>
 

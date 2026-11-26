@@ -27,6 +27,10 @@ object DiscoverRules {
     /** Seerr's request codes: 1 pending and 2 approved requests are still active and can be cancelled. */
     fun isActiveRequest(requestStatus: Int?): Boolean = requestStatus == 1 || requestStatus == 2
 
+    /** A title can be removed when it has active requests, or when Seerr has a media record for it that Radarr or Sonarr may hold. */
+    fun canRemoveTitle(requestIds: List<Int>, mediaId: Int?, status: MediaRequestStatus): Boolean =
+        requestIds.isNotEmpty() || (mediaId != null && status != MediaRequestStatus.NONE)
+
     /**
      * Seerr's `media.status` codes: 5 available, 3 and 4 downloading, anything else still waiting.
      * A processing title with no download yet is being searched for on the indexers.

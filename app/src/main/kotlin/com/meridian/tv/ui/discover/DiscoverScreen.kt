@@ -36,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -93,6 +94,9 @@ private val CardHeight = 225.dp
 private val HeroHeight = 190.dp
 internal val StatusBlue = Color(0xFF2563EB)
 internal val StatusAmber = Color(0xFFF59E0B)
+/** Keeps a card's badge and progress bar drawn above the poster while the card is focused and lifted. */
+private const val FOCUS_OVERLAY_Z = 10f
+
 private const val HERO_COUNT = 5
 private const val LOAD_MORE_AHEAD = 4
 private const val REQUESTS_REFRESH_MILLIS = 15_000L
@@ -436,13 +440,20 @@ private fun MyRequestsShelf(requests: List<MyRequest>, actions: HomeActions) {
 @Composable
 private fun MyRequestCard(request: MyRequest, memoryKey: String, onClick: () -> Unit) {
     Column(Modifier.width(CardWidth), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(CardWidth, CardHeight)) {
-            FocusCard(onClick = onClick, modifier = Modifier.fillMaxSize().focusMemory(memoryKey)) {
-                PosterArt(request.posterUrl, request.title)
+        FocusCard(onClick = onClick, modifier = Modifier.size(CardWidth, CardHeight).focusMemory(memoryKey)) {
+            PosterArt(request.posterUrl, request.title)
+            Box(Modifier.align(Alignment.TopEnd).zIndex(FOCUS_OVERLAY_Z).padding(8.dp)) { EtaBadge(request) }
+            request.progress?.let {
+                DownloadBar(
+                    it,
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .zIndex(FOCUS_OVERLAY_Z)
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                )
             }
-            Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { EtaBadge(request) }
         }
-        request.progress?.let { DownloadBar(it) }
         Text(
             request.title,
             style = Type.Caption,
@@ -565,7 +576,7 @@ private fun DiscoverCard(item: DiscoverItem, memoryKey: String, onClick: () -> U
     Column(Modifier.width(CardWidth), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         FocusCard(onClick = onClick, modifier = Modifier.size(CardWidth, CardHeight).focusMemory(memoryKey)) {
             PosterArt(item.posterUrl, item.title)
-            Box(Modifier.align(Alignment.TopStart).padding(8.dp)) { StatusPill(item.status) }
+            Box(Modifier.align(Alignment.TopStart).zIndex(FOCUS_OVERLAY_Z).padding(8.dp)) { StatusPill(item.status) }
         }
         Text(
             item.title,

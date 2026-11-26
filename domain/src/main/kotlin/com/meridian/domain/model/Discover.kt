@@ -35,6 +35,8 @@ data class DiscoverItem(
     val requestIds: List<Int> = emptyList(),
     /** The title's active downloads, when Seerr reports any. */
     val download: DownloadStatus? = null,
+    /** Seerr's internal id of the title's media record. Radarr or Sonarr hold the title under it. Null when Seerr has no record. */
+    val mediaId: Int? = null,
 )
 
 /** How far the active downloads of a title have got. Either part may be unknown. */
