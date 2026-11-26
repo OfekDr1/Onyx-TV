@@ -1,0 +1,67 @@
+package com.meridian.domain.repository
+
+import com.meridian.domain.model.IntroSegment
+import com.meridian.domain.model.JellyfinSession
+import com.meridian.domain.model.MediaItem
+import com.meridian.domain.model.MediaType
+import com.meridian.domain.model.Outcome
+import com.meridian.domain.model.PlaybackProgress
+import com.meridian.domain.model.Season
+import com.meridian.domain.model.TranscodeReason
+import com.meridian.domain.model.VideoQuality
+import com.meridian.domain.model.VodPlayback
+import kotlinx.coroutines.flow.Flow
+
+interface JellyfinRepository {
+    fun observeSession(): Flow<JellyfinSession?>
+
+    suspend fun currentSession(): JellyfinSession?
+
+    suspend fun connectWithPassword(serverUrl: String, username: String, password: String): Outcome<JellyfinSession>
+
+    suspend fun disconnect()
+
+    /** Mirrors all movies and series into the local cache. Returns the item count. */
+    suspend fun syncLibrary(onProgress: (Float?) -> Unit): Outcome<Int>
+
+    fun observeLibrary(type: MediaType): Flow<List<MediaItem>>
+
+    /** Newest first by the server's `DateCreated`. */
+    fun observeRecentlyAdded(type: MediaType, limit: Int): Flow<List<MediaItem>>
+
+    fun observeContinueWatching(): Flow<List<MediaItem>>
+
+    suspend fun refreshContinueWatching(): Outcome<Unit>
+
+    suspend fun getItem(itemId: String): Outcome<MediaItem>
+
+    suspend fun getSeasons(seriesId: String): Outcome<List<Season>>
+
+    suspend fun getEpisodes(seriesId: String, seasonId: String): Outcome<List<MediaItem>>
+
+    /** The episode that follows [episode] in its series, if there is one. */
+    suspend fun getNextEpisode(episode: MediaItem): MediaItem?
+
+    /**
+     * Resolves how to play an item. Direct play is used unless [transcode] says it already failed.
+     * A null [startPositionMs] resumes from the server-side position. Any [quality] other than
+     * [VideoQuality.AUTO] forces an HLS transcode capped at that quality.
+     */
+    suspend fun getPlayback(
+        itemId: String,
+        startPositionMs: Long?,
+        transcode: TranscodeReason?,
+        quality: VideoQuality = VideoQuality.AUTO,
+    ): Outcome<VodPlayback>
+
+    /** The intro range reported by the server or its Intro Skipper plugin, if any. */
+    suspend fun getIntroSegment(itemId: String): IntroSegment?
+
+    suspend fun reportStart(progress: PlaybackProgress)
+
+    suspend fun reportProgress(progress: PlaybackProgress)
+
+    suspend fun reportStopped(progress: PlaybackProgress)
+
+    suspend fun search(query: String, type: MediaType, limit: Int): List<MediaItem>
+}

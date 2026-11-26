@@ -1,0 +1,189 @@
+package com.meridian.data.settings
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.meridian.data.security.SecretCipher
+import com.meridian.domain.model.AppLanguage
+import com.meridian.domain.model.AppSettings
+import com.meridian.domain.model.BufferMode
+import com.meridian.domain.model.ChannelGroup
+import com.meridian.domain.model.JellyfinSession
+import com.meridian.domain.model.KeyAction
+import com.meridian.domain.model.KeyBindings
+import com.meridian.domain.model.RemoteKey
+import com.meridian.domain.model.StartScreen
+import com.meridian.domain.repository.SettingsRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.meridianStore: DataStore<Preferences> by preferencesDataStore(name = "meridian")
+
+/** Small persistent key-value state: the active source, the Jellyfin session, and UI memory. */
+@Singleton
+class AppPreferences @Inject constructor(
+    @ApplicationContext context: Context,
+    private val cipher: SecretCipher,
+) : SettingsRepository {
+    private val store = context.meridianStore
+
+    val activeSourceId: Flow<Long?> = store.data.map { it[ACTIVE_SOURCE] }.distinctUntilChanged()
+
+    val jellyfinSession: Flow<JellyfinSession?> = store.data.map(::readSession).distinctUntilChanged()
+
+    override val settings: Flow<AppSettings> = store.data.map(::readSettings).distinctUntilChanged()
+
+    override suspend fun current(): AppSettings = settings.first()
+
+    override suspend fun update(transform: (AppSettings) -> AppSettings) {
+        store.edit { prefs -> writeSettings(prefs, transform(readSettings(prefs))) }
+    }
+
+    private fun readSettings(prefs: Preferences): AppSettings {
+        val keys = RemoteKey.entries.mapNotNull { key ->
+            enumOrNull<KeyAction>(prefs[stringPreferencesKey(KEY_PREFIX + key.name)])?.let { key to it }
+        }.toMap()
+        return AppSettings(
+            language = enumOrNull<AppLanguage>(prefs[LANGUAGE]) ?: AppLanguage.SYSTEM,
+            autoSyncOnLaunch = prefs[AUTO_SYNC] ?: true,
+            startScreen = enumOrNull<StartScreen>(prefs[START_SCREEN]) ?: StartScreen.LIVE_TV,
+            epgOffsetMinutes = AppSettings.normalizeEpgOffset(prefs[EPG_OFFSET] ?: 0),
+            autoPlayNextEpisode = prefs[AUTO_PLAY_NEXT] ?: true,
+            bufferMode = enumOrNull<BufferMode>(prefs[BUFFER_MODE]) ?: BufferMode.FAST_ZAPPING,
+            showLiveClock = prefs[SHOW_CLOCK] ?: false,
+            recordingLocation = prefs[RECORDING_LOCATION]?.takeIf { it.isNotBlank() },
+            keys = KeyBindings(keys),
+        )
+    }
+
+    private fun writeSettings(prefs: MutablePreferences, value: AppSettings) {
+        prefs[LANGUAGE] = value.language.name
+        prefs[AUTO_SYNC] = value.autoSyncOnLaunch
+        prefs[START_SCREEN] = value.startScreen.name
+        prefs[EPG_OFFSET] = AppSettings.normalizeEpgOffset(value.epgOffsetMinutes)
+        prefs[AUTO_PLAY_NEXT] = value.autoPlayNextEpisode
+        prefs[BUFFER_MODE] = value.bufferMode.name
+        prefs[SHOW_CLOCK] = value.showLiveClock
+        val location = value.recordingLocation?.trim()
+        if (location.isNullOrEmpty()) prefs.remove(RECORDING_LOCATION) else prefs[RECORDING_LOCATION] = location
+        val customized = value.keys.customized
+        for (key in RemoteKey.entries) {
+            val preference = stringPreferencesKey(KEY_PREFIX + key.name)
+            val action = customized[key]
+            if (action == null) prefs.remove(preference) else prefs[preference] = action.name
+        }
+    }
+
+    private inline fun <reified T : Enum<T>> enumOrNull(name: String?): T? =
+        name?.let { stored -> enumValues<T>().firstOrNull { it.name == stored } }
+
+    suspend fun setActiveSourceId(id: Long?) {
+        store.edit { prefs ->
+            if (id == null) prefs.remove(ACTIVE_SOURCE) else prefs[ACTIVE_SOURCE] = id
+        }
+    }
+
+    /** A random identifier for this installation, created on first use. */
+    suspend fun deviceId(): String {
+        store.data.first()[DEVICE_ID]?.let { return it }
+        val generated = UUID.randomUUID().toString()
+        return store.edit { prefs -> if (prefs[DEVICE_ID] == null) prefs[DEVICE_ID] = generated }[DEVICE_ID] ?: generated
+    }
+
+    suspend fun saveSession(session: JellyfinSession) {
+        store.edit { prefs ->
+            prefs[JF_SERVER_URL] = session.serverUrl
+            prefs[JF_SERVER_NAME] = session.serverName
+            prefs[JF_SERVER_VERSION] = session.serverVersion.orEmpty()
+            prefs[JF_USER_ID] = session.userId
+            prefs[JF_USER_NAME] = session.userName
+            prefs[JF_TOKEN] = cipher.encrypt(session.accessToken)
+            prefs.remove(LIBRARY_SYNCED_AT)
+        }
+    }
+
+    suspend fun clearSession() {
+        store.edit { prefs ->
+            listOf(JF_SERVER_URL, JF_SERVER_NAME, JF_SERVER_VERSION, JF_USER_ID, JF_USER_NAME, JF_TOKEN)
+                .forEach(prefs::remove)
+            prefs.remove(LIBRARY_SYNCED_AT)
+        }
+    }
+
+    suspend fun librarySyncedAt(): Long = store.data.first()[LIBRARY_SYNCED_AT] ?: 0L
+
+    suspend fun setLibrarySyncedAt(atMs: Long) {
+        store.edit { it[LIBRARY_SYNCED_AT] = atMs }
+    }
+
+    override suspend fun lastChannelId(sourceId: Long): String? =
+        store.data.first()[stringPreferencesKey(LAST_CHANNEL_PREFIX + sourceId)]
+
+    override suspend fun setLastChannelId(sourceId: Long, channelId: String) {
+        store.edit { it[stringPreferencesKey(LAST_CHANNEL_PREFIX + sourceId)] = channelId }
+    }
+
+    override suspend fun liveGroup(sourceId: Long): ChannelGroup =
+        ChannelGroup.decode(store.data.first()[stringPreferencesKey(LIVE_GROUP_PREFIX + sourceId)])
+
+    override suspend fun setLiveGroup(sourceId: Long, group: ChannelGroup) {
+        store.edit { it[stringPreferencesKey(LIVE_GROUP_PREFIX + sourceId)] = group.encode() }
+    }
+
+    suspend fun forgetSource(sourceId: Long) {
+        store.edit { prefs ->
+            prefs.remove(stringPreferencesKey(LAST_CHANNEL_PREFIX + sourceId))
+            prefs.remove(stringPreferencesKey(LIVE_GROUP_PREFIX + sourceId))
+        }
+    }
+
+    private fun readSession(prefs: Preferences): JellyfinSession? {
+        val serverUrl = prefs[JF_SERVER_URL] ?: return null
+        val userId = prefs[JF_USER_ID] ?: return null
+        val token = prefs[JF_TOKEN]?.let(cipher::decrypt)?.takeIf { it.isNotEmpty() } ?: return null
+        return JellyfinSession(
+            serverUrl = serverUrl,
+            serverName = prefs[JF_SERVER_NAME].orEmpty(),
+            serverVersion = prefs[JF_SERVER_VERSION]?.takeIf { it.isNotEmpty() },
+            userId = userId,
+            userName = prefs[JF_USER_NAME].orEmpty(),
+            accessToken = token,
+        )
+    }
+
+    private companion object {
+        val ACTIVE_SOURCE = longPreferencesKey("active_source_id")
+        val DEVICE_ID = stringPreferencesKey("device_id")
+        val JF_SERVER_URL = stringPreferencesKey("jellyfin_server_url")
+        val JF_SERVER_NAME = stringPreferencesKey("jellyfin_server_name")
+        val JF_SERVER_VERSION = stringPreferencesKey("jellyfin_server_version")
+        val JF_USER_ID = stringPreferencesKey("jellyfin_user_id")
+        val JF_USER_NAME = stringPreferencesKey("jellyfin_user_name")
+        val JF_TOKEN = stringPreferencesKey("jellyfin_token")
+        val LIBRARY_SYNCED_AT = longPreferencesKey("library_synced_at")
+        val LANGUAGE = stringPreferencesKey("language")
+        val AUTO_SYNC = booleanPreferencesKey("auto_sync_on_launch")
+        val START_SCREEN = stringPreferencesKey("start_screen")
+        val EPG_OFFSET = intPreferencesKey("epg_offset_minutes")
+        val AUTO_PLAY_NEXT = booleanPreferencesKey("auto_play_next_episode")
+        val BUFFER_MODE = stringPreferencesKey("buffer_mode")
+        val SHOW_CLOCK = booleanPreferencesKey("show_live_clock")
+        val RECORDING_LOCATION = stringPreferencesKey("recording_location")
+        const val KEY_PREFIX = "key_"
+        const val LAST_CHANNEL_PREFIX = "last_channel_"
+        const val LIVE_GROUP_PREFIX = "live_group_"
+    }
+}

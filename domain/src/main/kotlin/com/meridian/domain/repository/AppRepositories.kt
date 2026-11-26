@@ -1,0 +1,46 @@
+package com.meridian.domain.repository
+
+import com.meridian.domain.model.AppSettings
+import com.meridian.domain.model.ChannelGroup
+import com.meridian.domain.model.SyncStatus
+import com.meridian.domain.model.SyncTarget
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+
+interface SettingsRepository {
+    val settings: Flow<AppSettings>
+
+    suspend fun current(): AppSettings
+
+    suspend fun update(transform: (AppSettings) -> AppSettings)
+
+    suspend fun lastChannelId(sourceId: Long): String?
+
+    suspend fun setLastChannelId(sourceId: Long, channelId: String)
+
+    suspend fun liveGroup(sourceId: Long): ChannelGroup
+
+    suspend fun setLiveGroup(sourceId: Long, group: ChannelGroup)
+}
+
+interface SyncRepository {
+    val status: StateFlow<SyncStatus>
+
+    /**
+     * Synchronizes the requested targets and suspends until done. Unless [force] is set, a target
+     * that was refreshed recently is skipped.
+     */
+    suspend fun sync(targets: Set<SyncTarget>, force: Boolean)
+
+    /** Fire-and-forget variant of [sync] that outlives the caller's scope. */
+    fun request(targets: Set<SyncTarget>, force: Boolean)
+
+    /** Refreshes one source's channels and guide regardless of age, outliving the caller. */
+    fun requestSource(sourceId: Long)
+
+    /** Queues the startup sync and keeps a periodic refresh registered. */
+    fun scheduleBackgroundSync()
+
+    /** Drops the startup and periodic syncs. Manual syncs are unaffected. */
+    fun cancelBackgroundSync()
+}

@@ -1,0 +1,89 @@
+package com.meridian.tv.ui
+
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.meridian.tv.player.PlayerScreen
+import com.meridian.tv.ui.home.HomeActions
+import com.meridian.tv.ui.home.HomeShell
+import com.meridian.tv.ui.home.Section
+import com.meridian.tv.ui.settings.JellyfinConnectScreen
+import com.meridian.tv.ui.settings.SourceEditorScreen
+import com.meridian.tv.ui.theme.Palette
+import com.meridian.tv.ui.vod.MovieDetailScreen
+import com.meridian.tv.ui.vod.SeriesDetailScreen
+
+@Composable
+fun AppNavigation(navController: NavHostController = rememberNavController()) {
+    val actions = remember(navController) {
+        HomeActions(
+            play = { navController.navigate(Routes.player(it)) { launchSingleTop = true } },
+            openMovie = { navController.navigate(Routes.movie(it)) { launchSingleTop = true } },
+            openSeries = { navController.navigate(Routes.series(it)) { launchSingleTop = true } },
+            editSource = { navController.navigate(Routes.sourceEditor(it)) { launchSingleTop = true } },
+            connectJellyfin = { navController.navigate(Routes.JELLYFIN) { launchSingleTop = true } },
+        )
+    }
+    // Only the screen in front may pop itself, so a repeated request cannot unwind two levels.
+    val back: () -> Unit = {
+        val entry = navController.currentBackStackEntry
+        if (entry != null && entry.destination.route != Routes.HOME &&
+            entry.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        ) {
+            navController.popBackStack()
+        }
+    }
+
+    var requestedSection by rememberSaveable { mutableStateOf<Section?>(null) }
+
+    Box(Modifier.fillMaxSize().background(Palette.Background)) {
+        NavHost(
+            navController = navController,
+            startDestination = Routes.HOME,
+            enterTransition = { fadeIn(tween(180)) },
+            exitTransition = { fadeOut(tween(180)) },
+            popEnterTransition = { fadeIn(tween(180)) },
+            popExitTransition = { fadeOut(tween(180)) },
+        ) {
+            composable(Routes.HOME) { HomeShell(actions, requestedSection, onSectionShown = { requestedSection = null }) }
+            composable(Routes.MOVIE) { MovieDetailScreen(onPlay = actions.play, onBack = back) }
+            composable(Routes.SERIES) { SeriesDetailScreen(onPlay = actions.play, onBack = back) }
+            composable(
+                route = Routes.SOURCE_EDITOR,
+                arguments = listOf(
+                    navArgument(Routes.ARG_ID) {
+                        type = NavType.LongType
+                        defaultValue = -1L
+                    },
+                ),
+            ) { SourceEditorScreen(onDone = back) }
+            composable(Routes.JELLYFIN) { JellyfinConnectScreen(onDone = back) }
+            composable(Routes.PLAYER) {
+                PlayerScreen(
+                    onExit = back,
+                    onOpenGuide = {
+                        requestedSection = Section.GUIDE
+                        back()
+                    },
+                )
+            }
+        }
+    }
+}

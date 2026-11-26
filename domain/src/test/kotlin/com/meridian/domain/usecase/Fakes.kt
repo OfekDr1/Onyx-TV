@@ -1,0 +1,380 @@
+package com.meridian.domain.usecase
+
+import com.meridian.domain.logic.TimeWindow
+import com.meridian.domain.model.AppSettings
+import com.meridian.domain.model.Channel
+import com.meridian.domain.model.ChannelCategory
+import com.meridian.domain.model.ChannelGroup
+import com.meridian.domain.model.EpgProgram
+import com.meridian.domain.model.IntroSegment
+import com.meridian.domain.model.IptvSource
+import com.meridian.domain.model.JellyfinSession
+import com.meridian.domain.model.MediaItem
+import com.meridian.domain.model.MediaType
+import com.meridian.domain.model.NowNext
+import com.meridian.domain.model.Outcome
+import com.meridian.domain.model.PlaybackProgress
+import com.meridian.domain.model.Recording
+import com.meridian.domain.model.RecordingError
+import com.meridian.domain.model.RecordingRequest
+import com.meridian.domain.model.RecordingStatus
+import com.meridian.domain.model.Season
+import com.meridian.domain.model.SourceDraft
+import com.meridian.domain.model.SourceType
+import com.meridian.domain.model.StorageInfo
+import com.meridian.domain.model.StorageVolume
+import com.meridian.domain.model.StreamSpec
+import com.meridian.domain.model.SyncStatus
+import com.meridian.domain.model.SyncTarget
+import com.meridian.domain.model.TranscodeReason
+import com.meridian.domain.model.VideoQuality
+import com.meridian.domain.model.VodPlayback
+import com.meridian.domain.repository.ChannelRepository
+import com.meridian.domain.repository.EpgRepository
+import com.meridian.domain.repository.JellyfinRepository
+import com.meridian.domain.repository.RecordingEngine
+import com.meridian.domain.repository.RecordingRepository
+import com.meridian.domain.repository.RecordingScheduler
+import com.meridian.domain.repository.SettingsRepository
+import com.meridian.domain.repository.SourceRepository
+import com.meridian.domain.repository.SyncRepository
+import com.meridian.domain.util.WallClock
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.map
+
+private fun unused(): Nothing = error("Not expected to be called by this test")
+
+class FakeClock(var nowMs: Long) : WallClock {
+    override fun now(): Long = nowMs
+}
+
+class FakeRecordingRepository : RecordingRepository {
+    val rows = LinkedHashMap<Long, Recording>()
+    val fileSizes = HashMap<Long, Long>()
+    private var nextId = 1L
+    private val state = MutableStateFlow<List<Recording>>(emptyList())
+
+    fun put(recording: Recording) {
+        rows[recording.id] = recording
+        nextId = maxOf(nextId, recording.id + 1)
+        state.value = rows.values.toList()
+    }
+
+    private fun update(id: Long, change: (Recording) -> Recording) {
+        rows[id]?.let { put(change(it)) }
+    }
+
+    override fun observeRecordings(): Flow<List<Recording>> = state
+
+    override fun observeActiveForChannel(channelId: String): Flow<Recording?> = state.map { list ->
+        list.firstOrNull { it.channelId == channelId && it.status == RecordingStatus.RECORDING }
+    }
+
+    override suspend fun get(id: Long): Recording? = rows[id]
+
+    override suspend fun findPending(channelId: String, startMs: Long): Recording? = pending()
+        .firstOrNull { it.channelId == channelId && it.startMs == startMs }
+
+    override suspend fun pending(): List<Recording> = rows.values.filter {
+        it.status == RecordingStatus.SCHEDULED || it.status == RecordingStatus.RECORDING
+    }
+
+    override suspend fun create(request: RecordingRequest, status: RecordingStatus): Recording {
+        val recording = Recording(
+            id = nextId,
+            channelId = request.channel.id,
+            channelName = request.channel.name,
+            channelLogoUrl = request.channel.logoUrl,
+            title = request.title,
+            description = request.description,
+            startMs = request.startMs,
+            endMs = request.endMs,
+            status = status,
+        )
+        put(recording)
+        return recording
+    }
+
+    override suspend fun delete(id: Long) {
+        rows.remove(id)
+        fileSizes.remove(id)
+        state.value = rows.values.toList()
+    }
+
+    override suspend fun markRecording(id: Long, filePath: String, startedAtMs: Long) = update(id) {
+        it.copy(status = RecordingStatus.RECORDING, filePath = filePath, startedAtMs = it.startedAtMs ?: startedAtMs)
+    }
+
+    override suspend fun updateSize(id: Long, sizeBytes: Long) = update(id) { it.copy(sizeBytes = sizeBytes) }
+
+    override suspend fun markCompleted(id: Long, finishedAtMs: Long, sizeBytes: Long, warning: RecordingError?) =
+        update(id) {
+            it.copy(
+                status = RecordingStatus.COMPLETED,
+                finishedAtMs = finishedAtMs,
+                sizeBytes = sizeBytes,
+                error = warning,
+            )
+        }
+
+    override suspend fun markFailed(id: Long, finishedAtMs: Long, error: RecordingError) = update(id) {
+        it.copy(status = RecordingStatus.FAILED, finishedAtMs = finishedAtMs, error = error, filePath = null)
+    }
+
+    override suspend fun fileSize(id: Long): Long = fileSizes[id] ?: 0L
+
+    override suspend fun storageInfo(): StorageInfo = StorageInfo(0, 0, 0)
+
+    override suspend fun storageVolumes(): List<StorageVolume> = emptyList()
+
+    override suspend fun isWritable(location: String): Boolean = location.startsWith("/mnt/")
+}
+
+class FakeSettingsRepository(initial: AppSettings = AppSettings()) : SettingsRepository {
+    private val state = MutableStateFlow(initial)
+
+    override val settings: Flow<AppSettings> = state
+
+    override suspend fun current(): AppSettings = state.value
+
+    override suspend fun update(transform: (AppSettings) -> AppSettings) {
+        state.value = transform(state.value)
+    }
+
+    override suspend fun lastChannelId(sourceId: Long): String? = null
+
+    override suspend fun setLastChannelId(sourceId: Long, channelId: String) = Unit
+
+    override suspend fun liveGroup(sourceId: Long): ChannelGroup = ChannelGroup.All
+
+    override suspend fun setLiveGroup(sourceId: Long, group: ChannelGroup) = Unit
+}
+
+class FakeSyncRepository : SyncRepository {
+    val requests = ArrayList<Pair<Set<SyncTarget>, Boolean>>()
+    var scheduled = 0
+    var cancelled = 0
+
+    override val status: StateFlow<SyncStatus> = MutableStateFlow(SyncStatus())
+
+    override suspend fun sync(targets: Set<SyncTarget>, force: Boolean) = unused()
+
+    override fun request(targets: Set<SyncTarget>, force: Boolean) {
+        requests += targets to force
+    }
+
+    override fun requestSource(sourceId: Long) = unused()
+
+    override fun scheduleBackgroundSync() {
+        scheduled++
+    }
+
+    override fun cancelBackgroundSync() {
+        cancelled++
+    }
+}
+
+class FakeRecordingScheduler : RecordingScheduler {
+    val scheduled = ArrayList<Long>()
+    val cancelled = ArrayList<Long>()
+    val stopped = ArrayList<Long>()
+
+    override fun schedule(recording: Recording) {
+        scheduled += recording.id
+    }
+
+    override fun cancel(recordingId: Long) {
+        cancelled += recordingId
+    }
+
+    override fun stop(recordingId: Long) {
+        stopped += recordingId
+    }
+}
+
+class FakeRecordingEngine(private val repository: FakeRecordingRepository) : RecordingEngine {
+    var bytesToWrite = 0L
+    var endsEarlyWith: RecordingError? = null
+    var runsUntilCancelled = false
+    var captures = 0
+    var lastUntilMs = 0L
+    var lastFileName = ""
+
+    override suspend fun capture(
+        recordingId: Long,
+        fileName: String,
+        stream: StreamSpec,
+        untilMs: Long,
+        onFile: suspend (path: String) -> Unit,
+        onProgress: suspend (bytes: Long) -> Unit,
+    ): RecordingError? {
+        captures++
+        lastUntilMs = untilMs
+        lastFileName = fileName
+        onFile("/recordings/$fileName.ts")
+        repository.fileSizes[recordingId] = bytesToWrite
+        onProgress(bytesToWrite)
+        if (runsUntilCancelled) awaitCancellation()
+        return endsEarlyWith
+    }
+}
+
+class FakeChannelRepository(private val channels: List<Channel> = emptyList()) : ChannelRepository {
+    var streamOutcome: (Channel) -> Outcome<StreamSpec> = { Outcome.Ok(StreamSpec("http://stream/${it.id}")) }
+    var searchFails = false
+
+    override fun observeCategories(sourceId: Long): Flow<List<ChannelCategory>> = unused()
+
+    override fun observeChannels(sourceId: Long, group: ChannelGroup): Flow<List<Channel>> = unused()
+
+    override suspend fun getChannels(sourceId: Long, group: ChannelGroup): List<Channel> = channels
+
+    override suspend fun getChannel(channelId: String): Channel? = channels.firstOrNull { it.id == channelId }
+
+    override suspend fun findByNumber(sourceId: Long, number: Int): Channel? =
+        channels.firstOrNull { it.number == number }
+
+    override suspend fun setFavorite(channelId: String, favorite: Boolean) = unused()
+
+    override suspend fun search(sourceId: Long, query: String, limit: Int): List<Channel> {
+        if (searchFails) error("database unavailable")
+        return channels.filter { it.name.contains(query, ignoreCase = true) }.take(limit)
+    }
+
+    override suspend fun findByEpgKeys(sourceId: Long, epgKeys: Collection<String>): Map<String, Channel> =
+        channels.filter { it.epgKey in epgKeys }.associateBy { it.epgKey!! }
+
+    override suspend fun liveStream(channel: Channel): Outcome<StreamSpec> = streamOutcome(channel)
+
+    override suspend fun catchupStream(channel: Channel, startMs: Long, endMs: Long): Outcome<StreamSpec> = unused()
+
+    override suspend fun sync(sourceId: Long): Outcome<Int> = unused()
+}
+
+class FakeEpgRepository(private val programs: List<EpgProgram> = emptyList()) : EpgRepository {
+    var refreshResult: Outcome<Int> = Outcome.Ok(0)
+    var refreshedPrograms: List<EpgProgram> = emptyList()
+    var refreshCalls = 0
+    private var stored = programs
+
+    override val revision: StateFlow<Long> = MutableStateFlow(0L)
+
+    override suspend fun schedule(sourceId: Long, channelKey: String, fromMs: Long, toMs: Long): List<EpgProgram> =
+        stored.filter { it.channelKey == channelKey && it.endMs > fromMs && it.startMs < toMs }.sortedBy { it.startMs }
+
+    override suspend fun nowPlaying(
+        sourceId: Long,
+        channelKeys: Collection<String>,
+        atMs: Long,
+    ): Map<String, EpgProgram> = stored
+        .filter { it.channelKey in channelKeys && it.startMs <= atMs && it.endMs > atMs }
+        .associateBy { it.channelKey }
+
+    override suspend fun nowAndNext(sourceId: Long, channelKey: String, atMs: Long): NowNext {
+        val row = stored.filter { it.channelKey == channelKey }.sortedBy { it.startMs }
+        return NowNext(
+            now = row.firstOrNull { it.startMs <= atMs && it.endMs > atMs },
+            next = row.firstOrNull { it.startMs > atMs },
+        )
+    }
+
+    override suspend fun search(sourceId: Long, query: String, fromMs: Long, limit: Int): List<EpgProgram> =
+        stored.filter { it.title.contains(query, ignoreCase = true) && it.endMs > fromMs }.take(limit)
+
+    override suspend fun sync(sourceId: Long, onProgress: (Float?) -> Unit): Outcome<Int> = unused()
+
+    override suspend fun refreshChannel(channel: Channel): Outcome<Int> {
+        refreshCalls++
+        if (refreshResult is Outcome.Ok) stored = stored + refreshedPrograms
+        return refreshResult
+    }
+
+    override suspend fun prune(nowMs: Long): Int = unused()
+
+    override suspend fun bounds(sourceId: Long): TimeWindow? =
+        if (stored.isEmpty()) null else TimeWindow(stored.minOf { it.startMs }, stored.maxOf { it.endMs })
+
+    override suspend fun clear() {
+        stored = emptyList()
+    }
+}
+
+class FakeSourceRepository(private val active: IptvSource?) : SourceRepository {
+    override fun observeSources(): Flow<List<IptvSource>> = unused()
+
+    override fun observeActiveSource(): Flow<IptvSource?> = unused()
+
+    override suspend fun getActiveSource(): IptvSource? = active
+
+    override suspend fun getSource(id: Long): IptvSource? = active?.takeIf { it.id == id }
+
+    override suspend fun verify(draft: SourceDraft): Outcome<Unit> = unused()
+
+    override suspend fun save(draft: SourceDraft, existingId: Long?): Long = unused()
+
+    override suspend fun delete(id: Long) = unused()
+
+    override suspend fun setActive(id: Long) = unused()
+
+    companion object {
+        fun withSource() = FakeSourceRepository(IptvSource(id = 1, name = "Test", type = SourceType.XTREAM))
+    }
+}
+
+class FakeJellyfinRepository(private val library: List<MediaItem> = emptyList()) : JellyfinRepository {
+    var searchFails = false
+
+    override fun observeSession(): Flow<JellyfinSession?> = emptyFlow()
+
+    override suspend fun currentSession(): JellyfinSession? = null
+
+    override suspend fun connectWithPassword(
+        serverUrl: String,
+        username: String,
+        password: String,
+    ): Outcome<JellyfinSession> = unused()
+
+    override suspend fun disconnect() = unused()
+
+    override suspend fun syncLibrary(onProgress: (Float?) -> Unit): Outcome<Int> = unused()
+
+    override fun observeLibrary(type: MediaType): Flow<List<MediaItem>> = unused()
+
+    override fun observeRecentlyAdded(type: MediaType, limit: Int): Flow<List<MediaItem>> = unused()
+
+    override fun observeContinueWatching(): Flow<List<MediaItem>> = unused()
+
+    override suspend fun refreshContinueWatching(): Outcome<Unit> = unused()
+
+    override suspend fun getItem(itemId: String): Outcome<MediaItem> = unused()
+
+    override suspend fun getSeasons(seriesId: String): Outcome<List<Season>> = unused()
+
+    override suspend fun getEpisodes(seriesId: String, seasonId: String): Outcome<List<MediaItem>> = unused()
+
+    override suspend fun getNextEpisode(episode: MediaItem): MediaItem? = unused()
+
+    override suspend fun getPlayback(
+        itemId: String,
+        startPositionMs: Long?,
+        transcode: TranscodeReason?,
+        quality: VideoQuality,
+    ): Outcome<VodPlayback> = unused()
+
+    override suspend fun getIntroSegment(itemId: String): IntroSegment? = unused()
+
+    override suspend fun reportStart(progress: PlaybackProgress) = unused()
+
+    override suspend fun reportProgress(progress: PlaybackProgress) = unused()
+
+    override suspend fun reportStopped(progress: PlaybackProgress) = unused()
+
+    override suspend fun search(query: String, type: MediaType, limit: Int): List<MediaItem> {
+        if (searchFails) error("server unreachable")
+        return library.filter { it.type == type && it.name.contains(query, ignoreCase = true) }.take(limit)
+    }
+}

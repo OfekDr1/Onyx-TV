@@ -1,0 +1,179 @@
+package com.meridian.tv.ui.vod
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.meridian.domain.model.AppError
+import com.meridian.domain.model.MediaItem
+import com.meridian.domain.model.MediaType
+import com.meridian.domain.model.Outcome
+import com.meridian.domain.model.Season
+import com.meridian.domain.model.ShelfKind
+import com.meridian.domain.model.SyncState
+import com.meridian.domain.model.VodShelf
+import com.meridian.domain.usecase.GetEpisodesUseCase
+import com.meridian.domain.usecase.GetMediaItemUseCase
+import com.meridian.domain.usecase.GetSeasonsUseCase
+import com.meridian.domain.usecase.ObserveJellyfinSessionUseCase
+import com.meridian.domain.usecase.ObserveLibraryShelvesUseCase
+import com.meridian.domain.usecase.ObserveSyncStatusUseCase
+import com.meridian.domain.usecase.ObserveVodOverviewUseCase
+import com.meridian.domain.usecase.RefreshContinueWatchingUseCase
+import com.meridian.tv.ui.Routes
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** Shelves for the Home, Movies and Series sections. Null means "not loaded yet". */
+@HiltViewModel
+class VodViewModel @Inject constructor(
+    observeSession: ObserveJellyfinSessionUseCase,
+    observeOverview: ObserveVodOverviewUseCase,
+    observeShelves: ObserveLibraryShelvesUseCase,
+    observeSyncStatus: ObserveSyncStatusUseCase,
+    private val refreshContinueWatching: RefreshContinueWatchingUseCase,
+) : ViewModel() {
+    val connected: StateFlow<Boolean?> = observeSession()
+        .map { it != null }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val featured: StateFlow<List<VodShelf>?> = observeOverview()
+        .map { overview ->
+            listOf(
+                VodShelf("continue", ShelfKind.CONTINUE_WATCHING, null, overview.continueWatching),
+                VodShelf("featured", ShelfKind.FEATURED, null, overview.featured),
+                VodShelf("recent-movies", ShelfKind.RECENT_MOVIES, null, overview.recentMovies),
+                VodShelf("recent-series", ShelfKind.RECENT_SERIES, null, overview.recentSeries),
+            ).filter { it.items.isNotEmpty() }
+        }
+        .stateIn(viewModelScope, SharingStarted.Lazily, null)
+
+    val movies: StateFlow<List<VodShelf>?> = observeShelves(MediaType.MOVIE)
+        .stateIn(viewModelScope, SharingStarted.Lazily, null)
+
+    val series: StateFlow<List<VodShelf>?> = observeShelves(MediaType.SERIES)
+        .stateIn(viewModelScope, SharingStarted.Lazily, null)
+
+    val syncing: StateFlow<Boolean> = observeSyncStatus()
+        .map { it.library is SyncState.Running }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun shelves(type: MediaType): StateFlow<List<VodShelf>?> = if (type == MediaType.SERIES) series else movies
+
+    /** Picks up progress made on other devices, or a moment ago in the player. */
+    fun refreshProgress() {
+        viewModelScope.launch { refreshContinueWatching() }
+    }
+}
+
+data class MovieUiState(val loading: Boolean = true, val item: MediaItem? = null, val error: AppError? = null)
+
+@HiltViewModel
+class MovieDetailViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
+    private val getMediaItem: GetMediaItemUseCase,
+) : ViewModel() {
+    private val itemId = Routes.itemId(savedStateHandle[Routes.ARG_ID])
+    private val _state = MutableStateFlow(MovieUiState())
+    val state: StateFlow<MovieUiState> = _state.asStateFlow()
+
+    /** Called whenever the page comes to the front, so the resume point is current. */
+    fun refresh() {
+        viewModelScope.launch {
+            when (val result = getMediaItem(itemId)) {
+                is Outcome.Ok -> _state.value = MovieUiState(loading = false, item = result.value)
+                is Outcome.Err -> _state.update { it.copy(loading = false, error = result.error.takeIf { _ -> it.item == null }) }
+            }
+        }
+    }
+}
+
+data class SeriesUiState(
+    val loading: Boolean = true,
+    val series: MediaItem? = null,
+    val seasons: List<Season> = emptyList(),
+    val selectedSeasonId: String? = null,
+    /** Episodes of the selected season. Null while they load. */
+    val episodes: List<MediaItem>? = null,
+    val error: AppError? = null,
+)
+
+@HiltViewModel
+class SeriesDetailViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
+    private val getMediaItem: GetMediaItemUseCase,
+    private val getSeasons: GetSeasonsUseCase,
+    private val getEpisodes: GetEpisodesUseCase,
+) : ViewModel() {
+    private val seriesId = Routes.itemId(savedStateHandle[Routes.ARG_ID])
+    private val _state = MutableStateFlow(SeriesUiState())
+    val state: StateFlow<SeriesUiState> = _state.asStateFlow()
+
+    private val episodeCache = HashMap<String, List<MediaItem>>()
+    private var episodesJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            val series = getMediaItem(seriesId)
+            val seasons = getSeasons(seriesId)
+            if (seasons is Outcome.Err) {
+                _state.value = SeriesUiState(loading = false, series = (series as? Outcome.Ok)?.value, error = seasons.error)
+                return@launch
+            }
+            val list = (seasons as Outcome.Ok).value
+            // Open on the first season that still has something to watch.
+            val start = list.firstOrNull { (it.unplayedCount ?: 1) > 0 && (it.number ?: 0) > 0 }
+                ?: list.firstOrNull { (it.number ?: 0) > 0 }
+                ?: list.firstOrNull()
+            _state.value = SeriesUiState(
+                loading = false,
+                series = (series as? Outcome.Ok)?.value,
+                seasons = list,
+                selectedSeasonId = start?.id,
+            )
+            start?.let { loadEpisodes(it.id, useCache = false) }
+        }
+    }
+
+    fun selectSeason(seasonId: String) {
+        if (_state.value.selectedSeasonId == seasonId) return
+        _state.update { it.copy(selectedSeasonId = seasonId, episodes = episodeCache[seasonId]) }
+        loadEpisodes(seasonId, useCache = true)
+    }
+
+    /** Re-reads the open season so watched marks and progress reflect what was just played. */
+    fun refresh() {
+        val seasonId = _state.value.selectedSeasonId ?: return
+        loadEpisodes(seasonId, useCache = false)
+    }
+
+    private fun loadEpisodes(seasonId: String, useCache: Boolean) {
+        episodesJob?.cancel()
+        if (useCache && episodeCache.containsKey(seasonId)) return
+        episodesJob = viewModelScope.launch {
+            when (val result = getEpisodes(seriesId, seasonId)) {
+                is Outcome.Ok -> {
+                    episodeCache[seasonId] = result.value
+                    _state.update {
+                        if (it.selectedSeasonId == seasonId) it.copy(episodes = result.value, error = null) else it
+                    }
+                }
+                is Outcome.Err -> _state.update {
+                    if (it.selectedSeasonId == seasonId && it.episodes == null) {
+                        it.copy(episodes = emptyList(), error = result.error)
+                    } else {
+                        it
+                    }
+                }
+            }
+        }
+    }
+}

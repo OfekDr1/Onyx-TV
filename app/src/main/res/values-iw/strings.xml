@@ -1,0 +1,321 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Meridian TV</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">בית</string>
+    <string name="nav_live">שידור חי</string>
+    <string name="nav_guide">לוח שידורים</string>
+    <string name="nav_movies">סרטים</string>
+    <string name="nav_series">סדרות</string>
+    <string name="nav_recordings">הקלטות</string>
+    <string name="nav_search">חיפוש</string>
+    <string name="nav_settings">הגדרות</string>
+
+    <!-- Common actions -->
+    <string name="action_back">חזרה</string>
+    <string name="action_cancel">ביטול</string>
+    <string name="action_save">שמירה</string>
+    <string name="action_connect">התחברות</string>
+    <string name="action_retry">ניסיון חוזר</string>
+    <string name="action_delete">מחיקה</string>
+    <string name="action_confirm_delete">לחיצה נוספת למחיקה</string>
+    <string name="action_play">ניגון</string>
+    <string name="action_play_from_start">ניגון מההתחלה</string>
+    <string name="action_resume_from">המשך מ־%1$s</string>
+    <string name="action_watch_catchup">צפייה בארכיון</string>
+    <string name="action_watch_live">צפייה בשידור חי</string>
+    <string name="action_record">הקלטה</string>
+    <string name="action_cancel_recording">ביטול הקלטה</string>
+    <string name="action_stop_recording">עצירת הקלטה</string>
+    <string name="open_settings">פתיחת ההגדרות</string>
+    <string name="track_selected">נבחר</string>
+    <string name="favorite">מועדף</string>
+    <string name="watched">נצפה</string>
+
+    <!-- Badges -->
+    <string name="badge_live">שידור חי</string>
+    <string name="badge_now">עכשיו</string>
+    <string name="badge_next">בהמשך</string>
+    <string name="badge_past">שודר</string>
+    <string name="badge_upcoming">בקרוב</string>
+    <string name="badge_rec">מקליט</string>
+    <string name="badge_transcoding">המרה</string>
+
+    <!-- Time -->
+    <string name="day_yesterday">אתמול</string>
+    <string name="day_today">היום</string>
+    <string name="day_tomorrow">מחר</string>
+    <string name="duration_minutes">%1$d דק׳</string>
+    <string name="duration_hours_minutes">%1$d שע׳ %2$d דק׳</string>
+
+    <!-- Errors -->
+    <string name="error_title">משהו השתבש</string>
+    <string name="error_network">אין אפשרות להגיע לשרת. יש לבדוק את החיבור לרשת ואת הכתובת.</string>
+    <string name="error_timeout">השרת לא הגיב בזמן. כדאי לנסות שוב בעוד רגע.</string>
+    <string name="error_unauthorized">שם המשתמש או הסיסמה לא התקבלו.</string>
+    <string name="error_server">השרת דיווח על שגיאה (%1$d).</string>
+    <string name="error_invalid_response">תשובת השרת אינה מובנת. יש לבדוק את הכתובת.</string>
+    <string name="error_invalid_input">חלק מהפרטים אינם תקינים. יש לבדוק אותם ולנסות שוב.</string>
+    <string name="error_not_configured">הדבר עדיין לא הוגדר.</string>
+    <string name="error_not_found">הפריט לא נמצא.</string>
+    <string name="error_storage">האחסון אינו זמין.</string>
+    <string name="error_unknown">אירעה שגיאה בלתי צפויה.</string>
+
+    <!-- Live TV -->
+    <string name="no_source_title">עדיין אין מקור שידורים</string>
+    <string name="no_source_message">יש להוסיף חשבון Xtream Codes או רשימת M3U בהגדרות כדי להתחיל לצפות בשידור חי.</string>
+    <string name="live_categories">קטגוריות</string>
+    <string name="group_all">כל הערוצים</string>
+    <string name="group_favorites">מועדפים</string>
+    <string name="group_unknown">אחר</string>
+    <plurals name="count_channels">
+        <item quantity="one">ערוץ אחד</item>
+        <item quantity="two">שני ערוצים</item>
+        <item quantity="other">%1$d ערוצים</item>
+    </plurals>
+    <plurals name="count_programs">
+        <item quantity="one">תוכנית אחת</item>
+        <item quantity="two">שתי תוכניות</item>
+        <item quantity="other">%1$d תוכניות</item>
+    </plurals>
+    <plurals name="count_titles">
+        <item quantity="one">כותר אחד</item>
+        <item quantity="two">שני כותרים</item>
+        <item quantity="other">%1$d כותרים</item>
+    </plurals>
+    <string name="live_hint">OK לצפייה · לחיצה ארוכה על OK להוספה או הסרה מהמועדפים</string>
+    <string name="live_loading_channels">טוען ערוצים…</string>
+    <string name="live_no_channels">אין ערוצים בקטגוריה הזאת.</string>
+    <string name="live_no_favorites">עדיין אין מועדפים. לחיצה ארוכה על OK על ערוץ כלשהו תוסיף אותו לכאן.</string>
+    <string name="live_pick_channel">יש לסמן ערוץ כדי לראות מה משודר.</string>
+    <string name="channel_number">ערוץ %1$d</string>
+    <string name="epg_no_information">אין מידע על התוכנית</string>
+
+    <!-- Guide -->
+    <string name="guide_title">לוח שידורים</string>
+    <string name="guide_hint">ימינה ושמאלה לתזוזה בזמן · למעלה ולמטה להחלפת ערוץ · OK לאפשרויות</string>
+    <string name="guide_no_data_watch_live">אין מידע על התוכנית · OK לצפייה בשידור חי</string>
+
+    <!-- Recordings -->
+    <string name="recordings_title">הקלטות</string>
+    <string name="recordings_storage">%1$s פנויים מתוך %2$s · ההקלטות תופסות %3$s</string>
+    <string name="recordings_empty_title">עדיין אין הקלטות</string>
+    <string name="recordings_empty_message">יש לפתוח את לוח השידורים, לבחור תוכנית שמשודרת עכשיו או בהמשך, ולבחור ״הקלטה״.</string>
+    <string name="recording_status_scheduled">מתוזמנת</string>
+    <string name="recording_status_recording">מקליט</string>
+    <string name="recording_status_completed">הושלמה</string>
+    <string name="recording_status_failed">נכשלה</string>
+    <string name="recording_scheduled">ההקלטה תוזמנה.</string>
+    <string name="recording_already_scheduled">התוכנית הזאת כבר מוגדרת להקלטה.</string>
+    <string name="recording_program_ended">התוכנית הזאת כבר הסתיימה.</string>
+    <string name="recording_cancelled">ההקלטה בוטלה.</string>
+    <string name="recording_in_progress">ההקלטה מתבצעת</string>
+    <string name="recording_is_scheduled">מוגדרת להקלטה</string>
+    <string name="recording_error_missed">ההקלטה הוחמצה כי המכשיר היה כבוי או שהאפליקציה נסגרה.</string>
+    <string name="recording_error_no_data">הערוץ לא שידר וידאו.</string>
+    <string name="recording_error_stream">לא ניתן היה לפתוח את השידור, או שהוא נותק שוב ושוב.</string>
+    <string name="recording_error_storage_full">נגמר המקום באחסון.</string>
+    <string name="recording_error_storage_unavailable">האחסון לא היה זמין.</string>
+    <string name="recording_error_unsupported">לא ניתן להקליט את פורמט השידור של הערוץ הזה.</string>
+    <string name="recording_error_interrupted">ההקלטה נקטעה וייתכן שהיא חלקית.</string>
+    <string name="recording_notification_channel">הקלטות</string>
+    <string name="recording_notification_title">מקליט שידור חי</string>
+    <string name="recording_notification_preparing">בהכנה…</string>
+
+    <!-- Video on demand -->
+    <string name="vod_not_connected_title">חיבור ספריית Jellyfin</string>
+    <string name="vod_not_connected_message">יש להתחבר לשרת Jellyfin בהגדרות כדי לעיין כאן בסרטים ובסדרות.</string>
+    <string name="vod_syncing">טוען את הספרייה…</string>
+    <string name="vod_empty_title">עדיין אין כאן כלום</string>
+    <string name="vod_empty_message">בספרייה אין כותרים מהסוג הזה. לאחר הוספת כותרים יש להפעיל סנכרון ספרייה מההגדרות.</string>
+    <string name="shelf_continue_watching">המשך צפייה</string>
+    <string name="shelf_featured">מומלצים</string>
+    <string name="shelf_recently_added">נוספו לאחרונה</string>
+    <string name="shelf_recent_movies">סרטים שנוספו לאחרונה</string>
+    <string name="shelf_recent_series">סדרות שנוספו לאחרונה</string>
+    <string name="shelf_uncategorized">כותרים נוספים</string>
+    <string name="season_number">עונה %1$d</string>
+    <string name="episode_number">פרק %1$d</string>
+    <string name="episode_code">ע%1$d · פ%2$d</string>
+    <string name="episode_no_description">אין תיאור זמין.</string>
+    <string name="series_no_seasons">לסדרה הזאת עדיין אין עונות.</string>
+    <string name="series_no_episodes">לעונה הזאת עדיין אין פרקים.</string>
+
+    <!-- Search -->
+    <string name="search_title">חיפוש</string>
+    <string name="search_label">ערוצים, תוכניות, סרטים וסדרות</string>
+    <string name="search_placeholder">יש ללחוץ על OK ולהתחיל להקליד</string>
+    <string name="search_hint">יש להקליד לפחות שני תווים כדי לחפש בכל התוכן בבת אחת.</string>
+    <string name="search_no_results">לא נמצאו תוצאות עבור ״%1$s״.</string>
+    <string name="search_channels">ערוצים</string>
+    <string name="search_programs">תוכניות</string>
+    <string name="search_movies">סרטים</string>
+    <string name="search_series">סדרות</string>
+
+    <!-- Settings -->
+    <string name="settings_title">הגדרות</string>
+    <string name="settings_sources">מקורות IPTV</string>
+    <string name="settings_no_sources">עדיין אין מקורות. יש להוסיף חשבון Xtream Codes או רשימת M3U.</string>
+    <string name="settings_add_source">הוספת מקור</string>
+    <string name="settings_jellyfin">Jellyfin</string>
+    <string name="settings_jellyfin_disconnected">לא מחובר. יש להתחבר כדי לעיין בסרטים ובסדרות.</string>
+    <string name="settings_jellyfin_connect">התחברות ל־Jellyfin</string>
+    <string name="settings_jellyfin_disconnect">התנתקות</string>
+    <string name="settings_jellyfin_disconnect_message">הפעולה מנתקת מהשרת ומסירה את הספרייה שלו מהמכשיר הזה.</string>
+    <string name="settings_jellyfin_user">מחובר בתור %1$s</string>
+    <string name="settings_sync">סנכרון עכשיו</string>
+    <string name="settings_about">אודות</string>
+    <string name="settings_version">Meridian TV %1$s</string>
+    <string name="source_type_xtream">Xtream Codes</string>
+    <string name="source_type_m3u">רשימת M3U</string>
+    <string name="source_active">פעיל</string>
+    <string name="source_last_sync">סונכרן %1$s</string>
+    <string name="source_never_synced">עדיין לא סונכרן</string>
+    <string name="source_use">שימוש במקור הזה</string>
+    <string name="source_sync_now">סנכרון עכשיו</string>
+    <string name="source_edit">עריכה</string>
+    <string name="source_delete">מחיקת המקור</string>
+    <string name="source_add_title">הוספת מקור</string>
+    <string name="source_edit_title">עריכת מקור</string>
+    <string name="source_form_subtitle">יש ללחוץ על OK על שדה כדי להקליד. הפרטים נבדקים מול הספק לפני השמירה.</string>
+    <string name="source_verifying">בודק מול הספק…</string>
+    <string name="field_name">שם (לא חובה)</string>
+    <string name="field_name_hint">לדוגמה: הטלוויזיה בסלון</string>
+    <string name="field_server_url">כתובת השרת</string>
+    <string name="field_username">שם משתמש</string>
+    <string name="field_password">סיסמה</string>
+    <string name="field_playlist_url">כתובת הרשימה (M3U / M3U Plus)</string>
+    <string name="field_epg_url">כתובת לוח השידורים (XMLTV, לא חובה)</string>
+    <string name="field_epg_url_hint">אפשר להשאיר ריק כדי להשתמש בלוח השידורים שהרשימה מפנה אליו.</string>
+    <string name="field_required">שדה חובה.</string>
+    <string name="field_url_invalid">יש להזין כתובת מלאה, לדוגמה http://example.com:8080</string>
+    <string name="jellyfin_connect_title">התחברות ל־Jellyfin</string>
+    <string name="jellyfin_connect_subtitle">יש להזין את כתובת השרת ואת פרטי החשבון להתחברות.</string>
+    <string name="jellyfin_connecting">מתחבר…</string>
+    <string name="sync_channels">סנכרון ערוצים</string>
+    <string name="sync_epg">סנכרון לוח שידורים</string>
+    <string name="sync_library">סנכרון ספריית Jellyfin</string>
+    <string name="sync_everything">סנכרון הכול</string>
+    <string name="sync_idle">לא סונכרן בהפעלה הנוכחית</string>
+    <string name="sync_running">מסנכרן…</string>
+    <string name="sync_running_percent">מסנכרן… %1$d%%</string>
+    <string name="sync_done">הסתיים ב־%1$s · %2$s</string>
+    <string name="sync_failed">נכשל: %1$s</string>
+
+    <!-- Player -->
+    <string name="player_channels">ערוצים</string>
+    <string name="player_tracks">שמע וכתוביות</string>
+    <string name="player_audio">שמע</string>
+    <string name="player_subtitles">כתוביות</string>
+    <string name="player_subtitles_off">כבוי</string>
+    <string name="player_no_audio_tracks">אין רצועות שמע לבחירה</string>
+    <string name="player_track_number">רצועה %1$d</string>
+    <string name="player_add_favorite">הוספה למועדפים</string>
+    <string name="player_remove_favorite">הסרה מהמועדפים</string>
+    <string name="player_favorite_added">נוסף למועדפים</string>
+    <string name="player_favorite_removed">הוסר מהמועדפים</string>
+    <string name="player_recording_started">ההקלטה התחילה</string>
+    <string name="player_recording_stopped">ההקלטה נעצרה</string>
+    <string name="player_channel_entry">ערוץ</string>
+    <string name="player_channel_not_found">ערוץ %1$d לא נמצא</string>
+    <string name="player_next">בהמשך: %1$s · %2$s</string>
+    <string name="player_live_hint">למעלה ולמטה להחלפת ערוץ · OK לרשימת הערוצים · שמאלה וימינה להרצה אחורה וקדימה</string>
+    <string name="player_catchup">ארכיון</string>
+    <string name="player_recording">הקלטה</string>
+    <string name="player_rewind">10 שניות אחורה</string>
+    <string name="player_forward">10 שניות קדימה</string>
+    <string name="player_pause">השהיה</string>
+    <string name="player_next_episode">הפרק הבא</string>
+    <string name="player_transcoding_notice">עובר לשידור תואם…</string>
+    <string name="skip_intro">דילוג על הפתיח</string>
+    <string name="skip_intro_estimated">דילוג על הפתיח (+%1$d שנ׳)</string>
+    <string name="player_error_title">לא ניתן לנגן</string>
+    <string name="player_error_not_found">התוכן כבר אינו זמין.</string>
+    <string name="player_error_stream">לא ניתן היה לפתוח את השידור.</string>
+    <string name="player_error_playback">הניגון נעצר בגלל שגיאה בשידור.</string>
+    <string name="player_error_zap_hint">למעלה או למטה להחלפת ערוץ.</string>
+    <string name="player_back_to_live">חזרה לשידור חי</string>
+    <string name="player_timeshift_unavailable">לערוץ הזה אין ארכיון לרגע הזה</string>
+    <string name="player_quality">איכות וידאו</string>
+    <string name="player_quality_value">איכות: %1$s</string>
+    <string name="quality_auto">אוטומטי (מרבי / ניגון ישיר)</string>
+    <string name="quality_1080p_20">1080p - 20 Mbps</string>
+    <string name="quality_1080p_8">1080p - 8 Mbps</string>
+    <string name="quality_720p_4">720p - 4 Mbps</string>
+    <string name="quality_480p_1_5">480p - 1.5 Mbps</string>
+
+    <!-- Preferences -->
+    <string name="option_on">פועל</string>
+    <string name="option_off">כבוי</string>
+    <string name="option_default">%1$s (ברירת מחדל)</string>
+    <string name="settings_general">כללי</string>
+    <string name="settings_language">שפה</string>
+    <string name="language_system">ברירת המחדל של המערכת</string>
+    <string name="language_english">English</string>
+    <string name="language_hebrew">עברית</string>
+    <string name="settings_start_screen">מסך הפתיחה</string>
+    <string name="start_live">שידור חי</string>
+    <string name="start_guide">לוח שידורים</string>
+    <string name="start_vod">ספריית Jellyfin</string>
+    <string name="settings_auto_sync">סנכרון אוטומטי בהפעלת האפליקציה</string>
+    <string name="settings_guide">לוח שידורים ומטמון</string>
+    <string name="settings_epg_offset">היסט הזמן בלוח השידורים</string>
+    <string name="epg_offset_value">%1$s שע׳</string>
+    <string name="epg_offset_none">ללא היסט</string>
+    <string name="settings_clear_cache">ניקוי מטמון התמונות ולוח השידורים</string>
+    <string name="settings_clear_cache_message">הפעולה מוחקת את כל התמונות השמורות ואת לוח השידורים השמור, ואז מורידה את לוח השידורים מחדש.</string>
+    <string name="settings_clear_cache_confirm">ניקוי המטמון</string>
+    <string name="settings_cache_cleared">המטמון נוקה. לוח השידורים יורד מחדש.</string>
+    <string name="settings_playback">ניגון</string>
+    <string name="settings_buffer_mode">מצב מאגר הנגן</string>
+    <string name="settings_buffer_note">ייכנס לתוקף בניגון הבא.</string>
+    <string name="buffer_fast">זפזופ מהיר</string>
+    <string name="buffer_large">מאגר גדול (יציבות)</string>
+    <string name="settings_auto_play_next">ניגון אוטומטי של הפרק הבא</string>
+    <string name="settings_show_clock">הצגת שעון בשידור חי</string>
+    <string name="settings_recording">הקלטה</string>
+    <string name="settings_recording_location">מיקום שמירת ההקלטות</string>
+    <string name="storage_internal">אחסון פנימי (ברירת מחדל)</string>
+    <string name="storage_removable">כונן USB / חיצוני</string>
+    <string name="storage_picked_folder">תיקייה שנבחרה</string>
+    <string name="storage_space">%1$s פנויים מתוך %2$s</string>
+    <string name="storage_writable">ניתן לכתיבה</string>
+    <string name="storage_read_only">לקריאה בלבד</string>
+    <string name="storage_custom_path">נתיב תיקייה מותאם אישית</string>
+    <string name="storage_custom_path_hint">/storage/XXXX-XXXX/Recordings</string>
+    <string name="storage_use_path">שימוש בתיקייה הזו</string>
+    <string name="storage_browse">עיון בתיקיות…</string>
+    <string name="storage_not_writable">לא ניתן לשמור שם הקלטות. יש לבחור מיקום אחר.</string>
+    <string name="storage_browse_unsupported">במכשיר הזה אין בורר תיקיות. יש להקליד את נתיב התיקייה.</string>
+    <string name="storage_fallback_note">אם הכונן אינו מחובר כשהקלטה מתחילה, ההקלטה נשמרת באחסון הפנימי.</string>
+    <string name="settings_remote">שלט רחוק / מיפוי מקשים</string>
+    <string name="settings_remote_note">מה עושה כל כפתור בזמן צפייה בשידור חי כשהפקדים מוסתרים.</string>
+    <string name="settings_reset_keys">איפוס המקשים לברירת המחדל</string>
+    <string name="key_dpad_up">חץ למעלה</string>
+    <string name="key_dpad_down">חץ למטה</string>
+    <string name="key_dpad_left">חץ שמאלה</string>
+    <string name="key_dpad_right">חץ ימינה</string>
+    <string name="key_ok_short">OK / מרכז (לחיצה קצרה)</string>
+    <string name="key_ok_long">OK / מרכז (לחיצה ארוכה)</string>
+    <string name="key_channel_keys">מקשי ערוץ למעלה / למטה</string>
+    <string name="key_back">כפתור חזרה</string>
+    <string name="keyaction_next_channel">הערוץ הבא</string>
+    <string name="keyaction_previous_channel">הערוץ הקודם</string>
+    <string name="keyaction_show_hud">הצגת פקדי הנגן</string>
+    <string name="keyaction_channel_list">רשימת ערוצים מהירה</string>
+    <string name="keyaction_seek_back">הרצה אחורה</string>
+    <string name="keyaction_seek_forward">הרצה קדימה</string>
+    <string name="keyaction_open_guide">פתיחת לוח השידורים</string>
+    <string name="keyaction_play_pause">ניגון / השהיה</string>
+    <string name="keyaction_tracks">שמע וכתוביות</string>
+    <string name="keyaction_toggle_favorite">הוספה למועדפים או הסרה מהם</string>
+    <string name="keyaction_instant_record">הקלטה מיידית</string>
+    <string name="keyaction_disabled">מושבת</string>
+    <string name="keyaction_channel_keys_normal">הערוץ הבא / הקודם</string>
+    <string name="keyaction_channel_keys_inverted">הפוך (הקודם / הבא)</string>
+    <string name="keyaction_channel_keys_seek">דילוג של ‎±30 שניות</string>
+    <string name="keyaction_exit_player">יציאה מהנגן</string>
+    <string name="keyaction_channel_list_then_exit">רשימת ערוצים מהירה (חזרה נוספת ליציאה)</string>
+    <string name="keyaction_last_channel">הערוץ הקודם שנצפה (חזרה פעמיים ליציאה)</string>
+</resources>

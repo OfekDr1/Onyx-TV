@@ -1,0 +1,514 @@
+package com.meridian.data.repository
+
+import android.content.Context
+import android.os.Build
+import androidx.room.withTransaction
+import com.meridian.data.common.AppException
+import com.meridian.data.common.likeContains
+import com.meridian.data.common.outcomeOf
+import com.meridian.data.db.MeridianDatabase
+import com.meridian.data.remote.jellyfin.AuthenticateRequest
+import com.meridian.data.remote.jellyfin.ClientIdentity
+import com.meridian.data.remote.jellyfin.CodecSupport
+import com.meridian.data.remote.jellyfin.DeviceProfileFactory
+import com.meridian.data.remote.jellyfin.ItemsResponseDto
+import com.meridian.data.remote.jellyfin.JellyfinApi
+import com.meridian.data.remote.jellyfin.JellyfinApiFactory
+import com.meridian.data.remote.jellyfin.JellyfinAuth
+import com.meridian.data.remote.jellyfin.JellyfinMapper
+import com.meridian.data.remote.jellyfin.MediaSourceDto
+import com.meridian.data.remote.jellyfin.PlaybackInfoRequest
+import com.meridian.data.remote.jellyfin.PlaybackReportDto
+import com.meridian.data.remote.jellyfin.TranscodeUrl
+import com.meridian.data.settings.AppPreferences
+import com.meridian.domain.model.AppError
+import com.meridian.domain.model.IntroSegment
+import com.meridian.domain.model.JellyfinSession
+import com.meridian.domain.model.MediaItem
+import com.meridian.domain.model.MediaType
+import com.meridian.domain.model.Outcome
+import com.meridian.domain.model.PlayMethod
+import com.meridian.domain.model.PlaybackProgress
+import com.meridian.domain.model.Season
+import com.meridian.domain.model.StreamSpec
+import com.meridian.domain.model.SubtitleSource
+import com.meridian.domain.model.TranscodeReason
+import com.meridian.domain.model.VideoQuality
+import com.meridian.domain.model.VodPlayback
+import com.meridian.domain.repository.JellyfinRepository
+import com.meridian.domain.util.AppDispatchers
+import com.meridian.domain.util.WallClock
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import retrofit2.HttpException
+
+@Singleton
+class JellyfinRepositoryImpl @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val database: MeridianDatabase,
+    private val preferences: AppPreferences,
+    private val apiFactory: JellyfinApiFactory,
+    private val codecs: CodecSupport,
+    private val dispatchers: AppDispatchers,
+    private val clock: WallClock,
+) : JellyfinRepository {
+    private val vodDao = database.vodDao()
+
+    private val clientVersion: String by lazy {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.0"
+    }
+
+    override fun observeSession(): Flow<JellyfinSession?> = preferences.jellyfinSession
+
+    override suspend fun currentSession(): JellyfinSession? = preferences.jellyfinSession.first()
+
+    private suspend fun identity() = ClientIdentity(preferences.deviceId(), Build.MODEL ?: "Android TV", clientVersion)
+
+    private suspend fun requireSession(): JellyfinSession =
+        currentSession() ?: throw AppException(AppError.NotConfigured)
+
+    private suspend fun api(session: JellyfinSession): JellyfinApi =
+        apiFactory.create(session.serverUrl, session.accessToken, identity())
+
+    override suspend fun connectWithPassword(
+        serverUrl: String,
+        username: String,
+        password: String,
+    ): Outcome<JellyfinSession> = withContext(dispatchers.io) {
+        outcomeOf {
+            val api = apiFactory.create(serverUrl, null, identity())
+            val server = api.publicInfo()
+            val result = api.authenticate(AuthenticateRequest(username, password))
+            val token = result.accessToken?.takeIf { it.isNotEmpty() } ?: throw AppException(AppError.Unauthorized)
+            val userId = result.user?.id ?: throw AppException(AppError.InvalidResponse)
+            JellyfinSession(
+                serverUrl = serverUrl,
+                serverName = server.serverName.orEmpty(),
+                serverVersion = server.version,
+                userId = userId,
+                userName = result.user.name ?: username,
+                accessToken = token,
+            ).also { activate(it) }
+        }
+    }
+
+    private suspend fun activate(session: JellyfinSession) {
+        val previous = currentSession()
+        if (previous == null || previous.serverUrl != session.serverUrl || previous.userId != session.userId) {
+            clearCache()
+        }
+        preferences.saveSession(session)
+    }
+
+    override suspend fun disconnect() {
+        val session = currentSession()
+        if (session != null) {
+            // Revokes the token on the server so it cannot be reused after disconnecting.
+            quietly { withContext(dispatchers.io) { api(session).logout() } }
+        }
+        preferences.clearSession()
+        clearCache()
+    }
+
+    private suspend fun clearCache() {
+        database.withTransaction {
+            vodDao.clearItems()
+            vodDao.clearResume()
+        }
+    }
+
+    override suspend fun syncLibrary(onProgress: (Float?) -> Unit): Outcome<Int> = withContext(dispatchers.io) {
+        outcomeOf {
+            val session = requireSession()
+            val api = api(session)
+            val mapper = JellyfinMapper(session.serverUrl)
+            val stamp = clock.now()
+            onProgress(null)
+
+            val types = listOf("Movie", "Series")
+            val totals = types.associateWith { api.items(libraryQuery(session.userId, it, 0, 0)).totalRecordCount }
+            val expected = totals.values.sum()
+            var loaded = 0
+            for (type in types) {
+                var start = 0
+                while (start < (totals[type] ?: 0)) {
+                    val page = api.items(libraryQuery(session.userId, type, start, PAGE_SIZE))
+                    if (page.items.isEmpty()) break
+                    val rows = page.items.mapNotNull { mapper.toEntity(it, stamp) }
+                    if (rows.isNotEmpty()) vodDao.insertAll(rows)
+                    start += page.items.size
+                    loaded += page.items.size
+                    if (expected > 0) onProgress((loaded.toFloat() / expected).coerceIn(0f, 1f))
+                }
+            }
+            vodDao.deleteStale(stamp)
+            preferences.setLibrarySyncedAt(stamp)
+            refreshContinueWatching()
+            loaded
+        }
+    }
+
+    private fun libraryQuery(userId: String, type: String, start: Int, limit: Int) = mapOf(
+        "userId" to userId,
+        "recursive" to "true",
+        "includeItemTypes" to type,
+        "fields" to LIBRARY_FIELDS,
+        "sortBy" to "SortName",
+        "sortOrder" to "Ascending",
+        "startIndex" to start.toString(),
+        "limit" to limit.toString(),
+        "enableImageTypes" to IMAGE_TYPES,
+        "imageTypeLimit" to "1",
+        "enableUserData" to "true",
+        "enableTotalRecordCount" to "true",
+    )
+
+    override fun observeLibrary(type: MediaType): Flow<List<MediaItem>> =
+        combine(preferences.jellyfinSession, vodDao.observeByType(type.name)) { session, rows ->
+            if (session == null) {
+                emptyList()
+            } else {
+                val mapper = JellyfinMapper(session.serverUrl)
+                rows.map(mapper::toMediaItem)
+            }
+        }.flowOn(dispatchers.default)
+
+    override fun observeRecentlyAdded(type: MediaType, limit: Int): Flow<List<MediaItem>> =
+        combine(preferences.jellyfinSession, vodDao.observeRecent(type.name, limit)) { session, rows ->
+            if (session == null) {
+                emptyList()
+            } else {
+                val mapper = JellyfinMapper(session.serverUrl)
+                rows.map(mapper::toMediaItem)
+            }
+        }.flowOn(dispatchers.default)
+
+    override fun observeContinueWatching(): Flow<List<MediaItem>> =
+        vodDao.observeResume().map { rows -> rows.map(JellyfinMapper::toMediaItem) }
+
+    override suspend fun refreshContinueWatching(): Outcome<Unit> = withContext(dispatchers.io) {
+        outcomeOf {
+            val session = currentSession() ?: return@outcomeOf
+            val api = api(session)
+            val params = mapOf(
+                "userId" to session.userId,
+                "limit" to RESUME_LIMIT.toString(),
+                "mediaTypes" to "Video",
+                "fields" to "Overview",
+                "enableImageTypes" to IMAGE_TYPES,
+                "imageTypeLimit" to "1",
+                "enableUserData" to "true",
+                "enableTotalRecordCount" to "false",
+            )
+            val response = api.resumeItemsCompat(session.userId, params)
+            val mapper = JellyfinMapper(session.serverUrl)
+            val items = response.items.mapNotNull(mapper::toMediaItem).filter { it.type != MediaType.SERIES }
+            database.withTransaction {
+                vodDao.clearResume()
+                vodDao.insertResume(items.mapIndexed { index, item -> JellyfinMapper.toResumeEntity(item, index) })
+            }
+        }
+    }
+
+    /** The resume endpoint moved in Jellyfin 10.9; older servers only know the previous route. */
+    private suspend fun JellyfinApi.resumeItemsCompat(userId: String, params: Map<String, String>): ItemsResponseDto =
+        try {
+            resumeItems(params)
+        } catch (e: HttpException) {
+            if (e.code() != 404 && e.code() != 405) throw e
+            resumeItemsLegacy(userId, params - "userId")
+        }
+
+    override suspend fun getItem(itemId: String): Outcome<MediaItem> = withContext(dispatchers.io) {
+        outcomeOf {
+            val session = requireSession()
+            fetchItem(api(session), session, itemId)
+        }
+    }
+
+    private suspend fun fetchItem(api: JellyfinApi, session: JellyfinSession, itemId: String): MediaItem {
+        val response = api.items(
+            mapOf(
+                "userId" to session.userId,
+                "ids" to itemId,
+                "fields" to LIBRARY_FIELDS,
+                "enableImageTypes" to IMAGE_TYPES,
+                "imageTypeLimit" to "1",
+                "enableUserData" to "true",
+            ),
+        )
+        val item = response.items.firstOrNull()?.let(JellyfinMapper(session.serverUrl)::toMediaItem)
+            ?: throw AppException(AppError.NotFound)
+        if (item.type != MediaType.EPISODE) vodDao.updateUserData(item.id, item.played, item.resumePositionMs)
+        return item
+    }
+
+    override suspend fun getSeasons(seriesId: String): Outcome<List<Season>> = withContext(dispatchers.io) {
+        outcomeOf {
+            val session = requireSession()
+            val mapper = JellyfinMapper(session.serverUrl)
+            api(session).seasons(seriesId, mapOf("userId" to session.userId, "enableUserData" to "true"))
+                .items.mapNotNull { mapper.toSeason(it, seriesId) }
+        }
+    }
+
+    override suspend fun getEpisodes(seriesId: String, seasonId: String): Outcome<List<MediaItem>> =
+        withContext(dispatchers.io) {
+            outcomeOf {
+                val session = requireSession()
+                val mapper = JellyfinMapper(session.serverUrl)
+                api(session).episodes(
+                    seriesId,
+                    mapOf(
+                        "userId" to session.userId,
+                        "seasonId" to seasonId,
+                        "fields" to "Overview",
+                        "enableImageTypes" to IMAGE_TYPES,
+                        "imageTypeLimit" to "1",
+                        "enableUserData" to "true",
+                    ),
+                ).items.mapNotNull(mapper::toMediaItem).filter { it.type == MediaType.EPISODE }
+            }
+        }
+
+    override suspend fun getNextEpisode(episode: MediaItem): MediaItem? {
+        val seriesId = episode.seriesId ?: return null
+        return quietly {
+            withContext(dispatchers.io) {
+                val session = requireSession()
+                val mapper = JellyfinMapper(session.serverUrl)
+                api(session).episodes(
+                    seriesId,
+                    mapOf(
+                        "userId" to session.userId,
+                        "startItemId" to episode.id,
+                        "limit" to "2",
+                        "fields" to "Overview",
+                        "enableImageTypes" to IMAGE_TYPES,
+                        "imageTypeLimit" to "1",
+                        "enableUserData" to "true",
+                    ),
+                ).items.mapNotNull(mapper::toMediaItem).firstOrNull { it.id != episode.id && it.type == MediaType.EPISODE }
+            }
+        }
+    }
+
+    override suspend fun getPlayback(
+        itemId: String,
+        startPositionMs: Long?,
+        transcode: TranscodeReason?,
+        quality: VideoQuality,
+    ): Outcome<VodPlayback> = withContext(dispatchers.io) {
+        outcomeOf {
+            val session = requireSession()
+            val api = api(session)
+            val item = fetchItem(api, session, itemId)
+            val startMs = startPositionMs ?: item.resumePositionMs
+            val fallbackBitrate = when (transcode) {
+                null -> DeviceProfileFactory.DIRECT_PLAY_BITRATE
+                TranscodeReason.UNSUPPORTED_FORMAT -> DeviceProfileFactory.CODEC_FALLBACK_BITRATE
+                TranscodeReason.STALLED -> DeviceProfileFactory.STALL_FALLBACK_BITRATE
+            }
+            // A quality the viewer picked always transcodes, and never above that quality.
+            val cap = quality.maxBitrate
+            val maxBitrate = if (cap == null) fallbackBitrate else minOf(cap, fallbackBitrate)
+            val allowDirect = transcode == null && cap == null
+            val info = api.playbackInfo(
+                itemId,
+                session.userId,
+                PlaybackInfoRequest(
+                    userId = session.userId,
+                    deviceProfile = DeviceProfileFactory.build(codecs.decoderMimeTypes(), maxBitrate),
+                    maxStreamingBitrate = maxBitrate,
+                    startTimeTicks = JellyfinMapper.msToTicks(startMs),
+                    enableDirectPlay = allowDirect,
+                    enableDirectStream = allowDirect,
+                ),
+            )
+            val source = info.mediaSources.firstOrNull() ?: throw AppException(AppError.NotFound)
+            val sourceId = source.id ?: itemId
+            val identity = identity()
+
+            // Direct play first. The server's transcode URL is used when it says the file cannot
+            // be played as-is, or when direct play has already been tried and failed.
+            val transcodingUrl = source.transcodingUrl?.takeIf { it.isNotBlank() }
+            val direct = allowDirect && (source.supportsDirectPlay || transcodingUrl == null)
+            val url = when {
+                direct ->
+                    "${session.serverUrl}/Videos/$itemId/stream?static=true&mediaSourceId=$sourceId&deviceId=${identity.deviceId}"
+                cap == null -> absolute(session, transcodingUrl ?: throw AppException(AppError.InvalidResponse))
+                transcodingUrl != null -> TranscodeUrl.withCap(absolute(session, transcodingUrl), maxBitrate, quality.maxHeight)
+                else -> TranscodeUrl.build(
+                    session.serverUrl,
+                    itemId,
+                    sourceId,
+                    identity.deviceId,
+                    info.playSessionId,
+                    maxBitrate,
+                    quality.maxHeight,
+                )
+            }
+            val method = if (direct) PlayMethod.DIRECT_PLAY else PlayMethod.TRANSCODE
+            val authorization = JellyfinAuth.header(
+                identity.deviceId,
+                identity.deviceName,
+                identity.clientVersion,
+                session.accessToken,
+            )
+
+            VodPlayback(
+                item = item,
+                stream = StreamSpec(url, headers = mapOf("Authorization" to authorization)),
+                method = method,
+                mediaSourceId = sourceId,
+                playSessionId = info.playSessionId,
+                subtitles = subtitlesOf(session, itemId, sourceId, source, method),
+                startPositionMs = startMs,
+                durationMs = source.runTimeTicks?.let(JellyfinMapper::ticksToMs) ?: item.runtimeMs,
+                preferredAudioLanguage = source.languageOf(source.defaultAudioStreamIndex, "Audio"),
+                preferredSubtitleLanguage = source.languageOf(source.defaultSubtitleStreamIndex, "Subtitle"),
+            )
+        }
+    }
+
+    private fun MediaSourceDto.languageOf(index: Int?, type: String): String? {
+        if (index == null || index < 0) return null
+        return mediaStreams.firstOrNull { it.index == index && it.type == type }?.language?.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * Text subtitles the player has to fetch separately. When direct playing, tracks inside the
+     * file are read from the container itself, so only sidecar files are listed. A transcoded
+     * stream carries no subtitle tracks, so every text track is fetched from the server.
+     *
+     * They are always requested as SubRip. For a sidecar `.srt` the server then returns the file
+     * without re-rendering it, which preserves the original bytes for charset repair.
+     */
+    private fun subtitlesOf(
+        session: JellyfinSession,
+        itemId: String,
+        sourceId: String,
+        source: MediaSourceDto,
+        method: PlayMethod,
+    ): List<SubtitleSource> = source.mediaStreams
+        .filter { it.type == "Subtitle" && it.isTextSubtitleStream && it.index >= 0 }
+        .filter { method == PlayMethod.TRANSCODE || it.isExternal }
+        .map { stream ->
+            SubtitleSource(
+                url = "${session.serverUrl}/Videos/$itemId/$sourceId/Subtitles/${stream.index}/0/Stream.srt",
+                mimeType = MIME_SUBRIP,
+                language = stream.language?.takeIf { it.isNotBlank() },
+                label = stream.displayTitle ?: stream.title,
+                isDefault = stream.index == source.defaultSubtitleStreamIndex,
+                isForced = stream.isForced,
+            )
+        }
+
+    private fun absolute(session: JellyfinSession, url: String): String = when {
+        url.startsWith("http://", true) || url.startsWith("https://", true) -> url
+        url.startsWith("/") -> session.serverUrl + url
+        else -> "${session.serverUrl}/$url"
+    }
+
+    override suspend fun getIntroSegment(itemId: String): IntroSegment? = withContext(dispatchers.io) {
+        val session = currentSession() ?: return@withContext null
+        val api = api(session)
+        quietly { JellyfinMapper.introFromSegments(api.mediaSegments(itemId, "Intro")) }
+            ?: quietly { JellyfinMapper.introFromPlugin(api.introTimestamps(itemId)) }
+            ?: quietly { JellyfinMapper.introFromPlugin(api.introSkipperSegments(itemId)["Introduction"]) }
+    }
+
+    override suspend fun reportStart(progress: PlaybackProgress) {
+        report(progress) { api, body -> api.reportStart(body) }
+    }
+
+    override suspend fun reportProgress(progress: PlaybackProgress) {
+        report(progress) { api, body -> api.reportProgress(body) }
+    }
+
+    override suspend fun reportStopped(progress: PlaybackProgress) {
+        report(progress) { api, body ->
+            api.reportStopped(body)
+            val playSessionId = progress.playSessionId
+            if (progress.method == PlayMethod.TRANSCODE && playSessionId != null) {
+                // Frees the server-side encoder instead of leaving it to time out.
+                api.stopEncoding(preferences.deviceId(), playSessionId)
+            }
+        }
+        // Brings the cached watched state in line with what the server just recorded.
+        quietly {
+            withContext(dispatchers.io) {
+                val session = requireSession()
+                fetchItem(api(session), session, progress.itemId)
+            }
+        }
+    }
+
+    private suspend fun report(progress: PlaybackProgress, send: suspend (JellyfinApi, PlaybackReportDto) -> Unit) {
+        quietly {
+            withContext(dispatchers.io) {
+                val session = requireSession()
+                send(
+                    api(session),
+                    PlaybackReportDto(
+                        itemId = progress.itemId,
+                        mediaSourceId = progress.mediaSourceId,
+                        playSessionId = progress.playSessionId,
+                        positionTicks = JellyfinMapper.msToTicks(progress.positionMs.coerceAtLeast(0)),
+                        isPaused = progress.isPaused,
+                        playMethod = if (progress.method == PlayMethod.DIRECT_PLAY) "DirectPlay" else "Transcode",
+                    ),
+                )
+            }
+        }
+    }
+
+    override suspend fun search(query: String, type: MediaType, limit: Int): List<MediaItem> {
+        val session = currentSession() ?: return emptyList()
+        val mapper = JellyfinMapper(session.serverUrl)
+        if (vodDao.count() > 0) {
+            return vodDao.search(type.name, likeContains(query.trim()), limit).map(mapper::toMediaItem)
+        }
+        // Nothing cached yet (first sync still running): ask the server directly.
+        return withContext(dispatchers.io) {
+            api(session).items(
+                mapOf(
+                    "userId" to session.userId,
+                    "recursive" to "true",
+                    "searchTerm" to query.trim(),
+                    "includeItemTypes" to if (type == MediaType.SERIES) "Series" else "Movie",
+                    "fields" to LIBRARY_FIELDS,
+                    "limit" to limit.toString(),
+                    "enableImageTypes" to IMAGE_TYPES,
+                    "imageTypeLimit" to "1",
+                    "enableTotalRecordCount" to "false",
+                ),
+            ).items.mapNotNull(mapper::toMediaItem)
+        }
+    }
+
+    /** For calls whose failure should not interrupt playback or browsing. */
+    private suspend fun <T> quietly(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    private companion object {
+        const val PAGE_SIZE = 200
+        const val RESUME_LIMIT = 24
+        const val LIBRARY_FIELDS = "Genres,Overview,DateCreated,SortName"
+        const val IMAGE_TYPES = "Primary,Backdrop,Thumb"
+        const val MIME_SUBRIP = "application/x-subrip"
+    }
+}
