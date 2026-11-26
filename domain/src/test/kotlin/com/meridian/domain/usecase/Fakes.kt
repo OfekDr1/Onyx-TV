@@ -365,6 +365,8 @@ class FakeJellyfinRepository(private val library: List<MediaItem> = emptyList())
         quality: VideoQuality,
     ): Outcome<VodPlayback> = unused()
 
+    override suspend fun getExternalStreamUrl(itemId: String): Outcome<String> = unused()
+
     override suspend fun getIntroSegment(itemId: String): IntroSegment? = unused()
 
     override suspend fun reportStart(progress: PlaybackProgress) = unused()

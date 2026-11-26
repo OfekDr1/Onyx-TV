@@ -122,6 +122,10 @@ class GetVodPlaybackUseCase @Inject constructor(private val jellyfin: JellyfinRe
     ): Outcome<VodPlayback> = jellyfin.getPlayback(itemId, startPositionMs, transcode, quality)
 }
 
+class ResolveExternalVodUseCase @Inject constructor(private val jellyfin: JellyfinRepository) {
+    suspend operator fun invoke(itemId: String): Outcome<String> = jellyfin.getExternalStreamUrl(itemId)
+}
+
 class GetIntroSegmentUseCase @Inject constructor(private val jellyfin: JellyfinRepository) {
     suspend operator fun invoke(itemId: String): IntroSegment? = jellyfin.getIntroSegment(itemId)
 }

@@ -11,6 +11,7 @@ import com.meridian.data.remote.jellyfin.AuthenticateRequest
 import com.meridian.data.remote.jellyfin.ClientIdentity
 import com.meridian.data.remote.jellyfin.CodecSupport
 import com.meridian.data.remote.jellyfin.DeviceProfileFactory
+import com.meridian.data.remote.jellyfin.ExternalStreamUrl
 import com.meridian.data.remote.jellyfin.ItemsResponseDto
 import com.meridian.data.remote.jellyfin.JellyfinApi
 import com.meridian.data.remote.jellyfin.JellyfinApiFactory
@@ -27,6 +28,7 @@ import com.meridian.domain.model.JellyfinSession
 import com.meridian.domain.model.MediaItem
 import com.meridian.domain.model.MediaType
 import com.meridian.domain.model.Outcome
+import com.meridian.domain.model.map
 import com.meridian.domain.model.PlayMethod
 import com.meridian.domain.model.PlaybackProgress
 import com.meridian.domain.model.Season
@@ -377,6 +379,12 @@ class JellyfinRepositoryImpl @Inject constructor(
                 preferredSubtitleLanguage = source.languageOf(source.defaultSubtitleStreamIndex, "Subtitle"),
             )
         }
+    }
+
+    override suspend fun getExternalStreamUrl(itemId: String): Outcome<String> {
+        val playback = getPlayback(itemId, startPositionMs = null, transcode = null)
+        val token = currentSession()?.accessToken ?: return Outcome.Err(AppError.Unauthorized)
+        return playback.map { ExternalStreamUrl.withAccessToken(it.stream.url, token) }
     }
 
     private fun MediaSourceDto.languageOf(index: Int?, type: String): String? {

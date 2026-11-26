@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -46,6 +45,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -111,6 +111,7 @@ import com.meridian.domain.model.Channel
 import com.meridian.domain.model.EpgProgram
 import com.meridian.domain.model.KeyAction
 import com.meridian.domain.model.MediaType
+import com.meridian.domain.model.PlaybackRequest
 import com.meridian.domain.model.RemoteKey
 import com.meridian.domain.model.VideoQuality
 import com.meridian.tv.R
@@ -163,7 +164,12 @@ private val PanelColor = Color(0xF005070C)
  * closes them.
  */
 @Composable
-fun PlayerScreen(onExit: () -> Unit, onOpenGuide: () -> Unit, viewModel: PlayerViewModel = hiltViewModel()) {
+fun PlayerScreen(
+    onExit: () -> Unit,
+    onOpenGuide: () -> Unit,
+    onPlay: (PlaybackRequest) -> Unit,
+    viewModel: PlayerViewModel = hiltViewModel(),
+) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val digits by viewModel.digits.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -172,8 +178,10 @@ fun PlayerScreen(onExit: () -> Unit, onOpenGuide: () -> Unit, viewModel: PlayerV
     val failed = ui.failure != null
     val detectedIntro = ui.skipOffer is SkipIntroOffer.Detected
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val context = LocalContext.current
 
     var overlay by remember { mutableStateOf(Overlay.NONE) }
+    var epgChannel by remember { mutableStateOf<Channel?>(null) }
     var hudFocus by remember { mutableStateOf(HudFocus.PRIMARY) }
     var focusRequest by remember { mutableIntStateOf(0) }
     var activity by remember { mutableIntStateOf(0) }
@@ -221,6 +229,11 @@ fun PlayerScreen(onExit: () -> Unit, onOpenGuide: () -> Unit, viewModel: PlayerV
     }
 
     LaunchedEffect(ui.finished) { if (ui.finished) onExit() }
+    LaunchedEffect(ui.externalLaunch) {
+        val launch = ui.externalLaunch ?: return@LaunchedEffect
+        viewModel.externalLaunchConsumed()
+        if (context.openInExternalPlayer(launch.url, launch.title)) onExit() else viewModel.onExternalLaunchFailed()
+    }
     LifecycleStartEffect(viewModel) {
         viewModel.onForeground()
         onStopOrDispose { viewModel.onBackground() }
@@ -256,7 +269,12 @@ fun PlayerScreen(onExit: () -> Unit, onOpenGuide: () -> Unit, viewModel: PlayerV
         if (detectedIntro && overlay == Overlay.NONE) skipFocus.requestFocusSafely()
     }
     LaunchedEffect(overlay) {
-        if (overlay == Overlay.CHANNELS) viewModel.refreshNowPlaying() else channelsFromBack = false
+        if (overlay == Overlay.CHANNELS) {
+            viewModel.refreshNowPlaying()
+        } else {
+            channelsFromBack = false
+            epgChannel = null
+        }
     }
 
     val backAction = keys[RemoteKey.BACK]
@@ -266,6 +284,7 @@ fun PlayerScreen(onExit: () -> Unit, onOpenGuide: () -> Unit, viewModel: PlayerV
     ) {
         when {
             digits.isNotEmpty() -> viewModel.cancelDigits()
+            epgChannel != null -> epgChannel = null
             overlay == Overlay.TRACKS -> showHud(HudFocus.TRACKS)
             overlay == Overlay.QUALITY -> showHud(HudFocus.QUALITY)
             overlay == Overlay.CHANNELS && channelsFromBack -> onExit()
@@ -509,9 +528,20 @@ fun PlayerScreen(onExit: () -> Unit, onOpenGuide: () -> Unit, viewModel: PlayerV
             ChannelOverlay(
                 viewModel = viewModel,
                 currentId = ui.channel?.id,
+                epgChannel = epgChannel,
+                onOpenEpg = { epgChannel = it },
+                onCloseEpg = { epgChannel = null },
                 onPick = { channel ->
                     overlay = Overlay.NONE
                     if (channel.id != ui.channel?.id) viewModel.tune(channel)
+                },
+                onCatchup = { channel, program ->
+                    overlay = Overlay.NONE
+                    onPlay(PlaybackRequest.Catchup(channel.id, program.startMs, program.endMs, program.title))
+                },
+                onWatchLive = { channel ->
+                    overlay = Overlay.NONE
+                    if (channel.id == ui.channel?.id) viewModel.backToLive() else viewModel.tune(channel)
                 },
             )
         }
@@ -962,6 +992,11 @@ private fun PlaybackHud(
                             Modifier.focusRequester(qualityFocus),
                             Icons.Rounded.HighQuality,
                         )
+                        MButton(
+                            stringResource(R.string.action_open_external),
+                            viewModel::openInExternalPlayer,
+                            icon = Icons.Rounded.OpenInNew,
+                        )
                     }
                     if (ui.hasNextEpisode) {
                         MButton(stringResource(R.string.player_next_episode), viewModel::playNextEpisode, icon = Icons.Rounded.SkipNext)
@@ -1035,39 +1070,95 @@ private fun SeekBar(clock: PlaybackClock, seekable: Boolean, focusRequester: Foc
     }
 }
 
-/** The quick channel list, anchored to the start edge, opened with OK while watching. */
+/**
+ * The quick channel list, anchored to the start edge, opened with OK while watching. Pressing
+ * towards the content opens the highlighted channel's schedule in a panel beside the list; Back
+ * or pressing towards the list closes it and returns focus to that channel.
+ */
 @Composable
-private fun ChannelOverlay(viewModel: PlayerViewModel, currentId: String?, onPick: (Channel) -> Unit) {
+private fun ChannelOverlay(
+    viewModel: PlayerViewModel,
+    currentId: String?,
+    epgChannel: Channel?,
+    onOpenEpg: (Channel) -> Unit,
+    onCloseEpg: () -> Unit,
+    onPick: (Channel) -> Unit,
+    onCatchup: (Channel, EpgProgram) -> Unit,
+    onWatchLive: (Channel) -> Unit,
+) {
     val channels by viewModel.channels.collectAsStateWithLifecycle()
     val nowPlaying by viewModel.nowPlaying.collectAsStateWithLifecycle()
     val now by rememberNow()
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val towardsSchedule = if (rtl) Key.DirectionLeft else Key.DirectionRight
     val currentIndex = remember(channels, currentId) { channels.indexOfFirst { it.id == currentId } }
     val focusIndex = currentIndex.coerceAtLeast(0)
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (focusIndex - 3).coerceAtLeast(0))
-    val focusGate = remember { FocusGate() }
-    Column(
-        modifier = Modifier.fillMaxHeight().width(480.dp).background(PanelColor).padding(top = 28.dp),
-    ) {
-        Text(
-            stringResource(R.string.player_channels),
-            style = Type.Headline,
-            color = Color.White,
-            modifier = Modifier.padding(start = 36.dp, end = 20.dp, bottom = 12.dp),
-        )
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 28.dp, end = 14.dp, bottom = 28.dp, top = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+    val rowFocus = remember { HashMap<String, FocusRequester>() }
+    fun rowRequester(id: String): FocusRequester = rowFocus.getOrPut(id) { FocusRequester() }
+    var epgOwnerId by remember { mutableStateOf<String?>(null) }
+    var shownEpg by remember { mutableStateOf<Channel?>(null) }
+
+    LaunchedEffect(channels.isEmpty()) {
+        if (channels.isNotEmpty()) channels.getOrNull(focusIndex)?.let { rowRequester(it.id).requestFocusSafely() }
+    }
+    LaunchedEffect(epgChannel) {
+        if (epgChannel != null) {
+            epgOwnerId = epgChannel.id
+            shownEpg = epgChannel
+        } else {
+            epgOwnerId?.let { rowRequester(it).requestFocusSafely() }
+        }
+    }
+
+    Row(Modifier.fillMaxHeight()) {
+        Column(
+            modifier = Modifier.fillMaxHeight().width(480.dp).background(PanelColor).padding(top = 28.dp),
         ) {
-            itemsIndexed(channels, key = { _, channel -> channel.id }) { index, channel ->
-                ListRow(
-                    onClick = { onPick(channel) },
-                    selected = channel.id == currentId,
-                    modifier = Modifier.initialFocus(enabled = index == focusIndex, gate = focusGate),
-                ) {
-                    ChannelRowContent(channel, nowPlaying[channel.id], now)
+            Text(
+                stringResource(R.string.player_channels),
+                style = Type.Headline,
+                color = Color.White,
+                modifier = Modifier.padding(start = 36.dp, end = 20.dp, bottom = 12.dp),
+            )
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 28.dp, end = 14.dp, bottom = 28.dp, top = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(channels, key = { it.id }) { channel ->
+                    ListRow(
+                        onClick = { onPick(channel) },
+                        selected = channel.id == currentId,
+                        modifier = Modifier
+                            .focusRequester(rowRequester(channel.id))
+                            .onKeyEvent { event ->
+                                if (event.type == KeyEventType.KeyDown && event.key == towardsSchedule) {
+                                    onOpenEpg(channel)
+                                    true
+                                } else {
+                                    false
+                                }
+                            },
+                    ) {
+                        ChannelRowContent(channel, nowPlaying[channel.id], now)
+                    }
                 }
+            }
+        }
+        AnimatedVisibility(
+            visible = epgChannel != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            shownEpg?.let { channel ->
+                VerticalEpgPanel(
+                    channel = channel,
+                    onCatchup = { onCatchup(channel, it) },
+                    onWatchLive = { onWatchLive(channel) },
+                    onLeave = onCloseEpg,
+                )
             }
         }
     }

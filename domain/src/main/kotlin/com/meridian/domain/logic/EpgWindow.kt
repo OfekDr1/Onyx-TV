@@ -89,6 +89,15 @@ data class EpgWindow(
 
         private fun Long?.clampDays(): Int = (this ?: 1L).coerceIn(1L, MAX_DAYS.toLong()).toInt()
 
+        /** The start and end of the local day [dayOffset] days from the day holding [nowMs]. */
+        fun dayRange(nowMs: Long, zone: ZoneId, dayOffset: Int): TimeWindow {
+            val day = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate().plusDays(dayOffset.toLong())
+            return TimeWindow(
+                startMs = day.atStartOfDay(zone).toInstant().toEpochMilli(),
+                endMs = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(),
+            )
+        }
+
         fun retentionCutoff(nowMs: Long): Long = nowMs - RETENTION_MS
 
         fun storageHorizon(nowMs: Long): Long = nowMs + STORAGE_HORIZON_MS

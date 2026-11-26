@@ -19,6 +19,7 @@ import com.meridian.domain.usecase.ObserveLibraryShelvesUseCase
 import com.meridian.domain.usecase.ObserveSyncStatusUseCase
 import com.meridian.domain.usecase.ObserveVodOverviewUseCase
 import com.meridian.domain.usecase.RefreshContinueWatchingUseCase
+import com.meridian.domain.usecase.ResolveExternalVodUseCase
 import com.meridian.tv.ui.Routes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -80,10 +81,14 @@ data class MovieUiState(val loading: Boolean = true, val item: MediaItem? = null
 class MovieDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val getMediaItem: GetMediaItemUseCase,
+    private val resolveExternalVod: ResolveExternalVodUseCase,
 ) : ViewModel() {
     private val itemId = Routes.itemId(savedStateHandle[Routes.ARG_ID])
     private val _state = MutableStateFlow(MovieUiState())
     val state: StateFlow<MovieUiState> = _state.asStateFlow()
+
+    /** The movie as a plain URL for another video app. */
+    suspend fun externalStreamUrl(): Outcome<String> = resolveExternalVod(itemId)
 
     /** Called whenever the page comes to the front, so the resume point is current. */
     fun refresh() {

@@ -7,6 +7,9 @@ enum class StartScreen { LIVE_TV, GUIDE, VOD }
 
 enum class BufferMode { FAST_ZAPPING, LARGE_BUFFER }
 
+/** Where Jellyfin movies and episodes play. Live TV always uses the built-in player. */
+enum class VodPlayer { BUILT_IN, EXTERNAL }
+
 /** A remote button whose behaviour during Live TV playback can be chosen by the viewer. */
 enum class RemoteKey { DPAD_UP, DPAD_DOWN, DPAD_LEFT, DPAD_RIGHT, OK_SHORT, OK_LONG, CHANNEL_KEYS, BACK }
 
@@ -130,6 +133,7 @@ data class AppSettings(
     val epgOffsetMinutes: Int = 0,
     val autoPlayNextEpisode: Boolean = true,
     val bufferMode: BufferMode = BufferMode.FAST_ZAPPING,
+    val vodPlayer: VodPlayer = VodPlayer.BUILT_IN,
     val showLiveClock: Boolean = false,
     /** A directory path or a document-tree URI. Null records to the app's own storage. */
     val recordingLocation: String? = null,

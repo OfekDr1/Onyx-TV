@@ -40,6 +40,7 @@ import androidx.tv.material3.Text
 import com.meridian.domain.model.AppLanguage
 import com.meridian.domain.model.AppSettings
 import com.meridian.domain.model.BufferMode
+import com.meridian.domain.model.VodPlayer
 import com.meridian.domain.model.KeyAction
 import com.meridian.domain.model.KeyBindings
 import com.meridian.domain.model.RemoteKey
@@ -69,6 +70,7 @@ internal sealed interface PreferenceDialog {
     data object StartScreenChoice : PreferenceDialog
     data object EpgOffset : PreferenceDialog
     data object Buffer : PreferenceDialog
+    data object VodPlayerChoice : PreferenceDialog
     data object Storage : PreferenceDialog
     data object ClearCache : PreferenceDialog
     data class Key(val key: RemoteKey) : PreferenceDialog
@@ -89,6 +91,11 @@ internal fun startScreenLabel(screen: StartScreen): Int = when (screen) {
 internal fun bufferModeLabel(mode: BufferMode): Int = when (mode) {
     BufferMode.FAST_ZAPPING -> R.string.buffer_fast
     BufferMode.LARGE_BUFFER -> R.string.buffer_large
+}
+
+internal fun vodPlayerLabel(player: VodPlayer): Int = when (player) {
+    VodPlayer.BUILT_IN -> R.string.vod_player_builtin
+    VodPlayer.EXTERNAL -> R.string.vod_player_external
 }
 
 internal fun remoteKeyLabel(key: RemoteKey): Int = when (key) {
@@ -144,6 +151,12 @@ private fun keyActionText(key: RemoteKey, action: KeyAction): String {
 private fun bufferModeText(mode: BufferMode): String {
     val label = stringResource(bufferModeLabel(mode))
     return if (mode == BufferMode.FAST_ZAPPING) stringResource(R.string.option_default, label) else label
+}
+
+@Composable
+private fun vodPlayerText(player: VodPlayer): String {
+    val label = stringResource(vodPlayerLabel(player))
+    return if (player == VodPlayer.BUILT_IN) stringResource(R.string.option_default, label) else label
 }
 
 @Composable
@@ -229,6 +242,12 @@ internal fun PlaybackPanel(settings: AppSettings, viewModel: SettingsViewModel, 
             bufferModeText(settings.bufferMode),
             { onEdit(PreferenceDialog.Buffer) },
             Modifier.focusMemory("pref:buffer"),
+        )
+        ValueRow(
+            stringResource(R.string.settings_vod_player),
+            vodPlayerText(settings.vodPlayer),
+            { onEdit(PreferenceDialog.VodPlayerChoice) },
+            Modifier.focusMemory("pref:vod-player"),
         )
         ValueRow(
             stringResource(R.string.settings_auto_play_next),
@@ -339,6 +358,17 @@ internal fun PreferenceDialogs(
             label = { bufferModeText(it) },
             onPick = { choice ->
                 viewModel.update { it.copy(bufferMode = choice) }
+                onDismiss()
+            },
+            onDismiss = onDismiss,
+        )
+        PreferenceDialog.VodPlayerChoice -> ChoiceDialog(
+            title = stringResource(R.string.settings_vod_player),
+            options = VodPlayer.entries,
+            selected = settings.vodPlayer,
+            label = { vodPlayerText(it) },
+            onPick = { choice ->
+                viewModel.update { it.copy(vodPlayer = choice) }
                 onDismiss()
             },
             onDismiss = onDismiss,

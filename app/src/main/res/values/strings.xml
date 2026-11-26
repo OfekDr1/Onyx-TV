@@ -27,6 +27,7 @@
     <string name="action_watch_live">Watch Live</string>
     <string name="action_record">Record</string>
     <string name="action_cancel_recording">Cancel recording</string>
+    <string name="action_open_external">Open in External Player</string>
     <string name="action_stop_recording">Stop recording</string>
     <string name="open_settings">Open Settings</string>
     <string name="track_selected">Selected</string>
@@ -232,6 +233,10 @@
     <string name="player_error_stream">The stream could not be opened.</string>
     <string name="player_error_playback">Playback stopped because of a stream error.</string>
     <string name="player_error_zap_hint">Press Up or Down to change channel.</string>
+    <string name="player_epg_title">Schedule</string>
+    <string name="player_epg_hint">Past: catch-up · Live: watch · Hold OK on a live or upcoming programme to record</string>
+    <string name="player_epg_empty">No programmes are stored for this day.</string>
+    <string name="external_player_missing">No video app is installed to open this. Install VLC or another video player, or use the built-in player.</string>
     <string name="player_back_to_live">Back to Live</string>
     <string name="player_timeshift_unavailable">This channel has no archive for that moment</string>
     <string name="player_quality">Video quality</string>
@@ -265,6 +270,9 @@
     <string name="settings_clear_cache_confirm">Clear cache</string>
     <string name="settings_cache_cleared">Cache cleared. The guide is being downloaded again.</string>
     <string name="settings_playback">Playback</string>
+    <string name="settings_vod_player">VOD player</string>
+    <string name="vod_player_builtin">Built-in player</string>
+    <string name="vod_player_external">External player</string>
     <string name="settings_buffer_mode">Player buffer mode</string>
     <string name="settings_buffer_note">Applies the next time something is played.</string>
     <string name="buffer_fast">Fast zapping</string>

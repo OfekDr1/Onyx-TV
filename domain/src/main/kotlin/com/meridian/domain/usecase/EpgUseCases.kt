@@ -3,6 +3,7 @@ package com.meridian.domain.usecase
 import com.meridian.domain.logic.EpgTimeline
 import com.meridian.domain.logic.EpgWindow
 import com.meridian.domain.logic.ProgramActionPolicy
+import com.meridian.domain.logic.TimeWindow
 import com.meridian.domain.model.Channel
 import com.meridian.domain.model.EpgProgram
 import com.meridian.domain.model.NowNext
@@ -34,6 +35,14 @@ class GetChannelScheduleUseCase @Inject constructor(
         val refreshed = epg.refreshChannel(channel)
         if (refreshed !is Outcome.Ok || refreshed.value == 0) return stored
         return epg.schedule(channel.sourceId, key, window.startMs, window.endMs)
+    }
+}
+
+/** One local day of a channel's stored schedule, as a plain range with no provider fetch. */
+class GetChannelDayScheduleUseCase @Inject constructor(private val epg: EpgRepository) {
+    suspend operator fun invoke(channel: Channel, range: TimeWindow): List<EpgProgram> {
+        val key = channel.epgKey ?: return emptyList()
+        return epg.schedule(channel.sourceId, key, range.startMs, range.endMs)
     }
 }
 

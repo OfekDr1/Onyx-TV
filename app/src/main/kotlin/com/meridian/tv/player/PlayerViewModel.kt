@@ -53,6 +53,7 @@ import com.meridian.domain.model.SubtitleSource
 import com.meridian.domain.model.TranscodeReason
 import com.meridian.domain.model.VideoQuality
 import com.meridian.domain.model.VodPlayback
+import com.meridian.domain.model.VodPlayer
 import com.meridian.domain.repository.SettingsRepository
 import com.meridian.domain.usecase.FindChannelByNumberUseCase
 import com.meridian.domain.usecase.GetChannelUseCase
@@ -67,6 +68,7 @@ import com.meridian.domain.usecase.LiveSelectionUseCase
 import com.meridian.domain.usecase.ObserveChannelRecordingUseCase
 import com.meridian.domain.usecase.ReportPlaybackUseCase
 import com.meridian.domain.usecase.ResolveCatchupStreamUseCase
+import com.meridian.domain.usecase.ResolveExternalVodUseCase
 import com.meridian.domain.usecase.ResolveLiveStreamUseCase
 import com.meridian.domain.usecase.StartInstantRecordingUseCase
 import com.meridian.domain.usecase.StopRecordingUseCase
@@ -146,7 +148,11 @@ data class PlayerUiState(
     /** A live channel that is paused or playing behind the live edge. */
     val timeshifted: Boolean = false,
     val quality: VideoQuality = VideoQuality.AUTO,
+    /** Set when a movie or episode should open in another video app. Taken by the screen, which then exits. */
+    val externalLaunch: ExternalLaunch? = null,
 )
+
+data class ExternalLaunch(val url: String, val title: String)
 
 data class PlaybackClock(val positionMs: Long = 0, val durationMs: Long = 0, val bufferedMs: Long = 0)
 
@@ -176,6 +182,7 @@ class PlayerViewModel @Inject constructor(
     private val getVodPlayback: GetVodPlaybackUseCase,
     private val getIntroSegment: GetIntroSegmentUseCase,
     private val getNextEpisode: GetNextEpisodeUseCase,
+    private val resolveExternalVod: ResolveExternalVodUseCase,
     private val reportPlayback: ReportPlaybackUseCase,
     settingsRepository: SettingsRepository,
 ) : ViewModel(), Player.Listener {
@@ -298,7 +305,12 @@ class PlayerViewModel @Inject constructor(
             null -> fail(PlayerProblem.NOT_FOUND)
             is PlaybackRequest.Live -> startLive(current)
             is PlaybackRequest.Catchup -> startCatchup(current)
-            is PlaybackRequest.Vod -> startVod(current.itemId, if (current.fromStart) 0L else null, null)
+            is PlaybackRequest.Vod ->
+                if (initialSettings.vodPlayer == VodPlayer.EXTERNAL) {
+                    openInExternalPlayer()
+                } else {
+                    startVod(current.itemId, if (current.fromStart) 0L else null, null)
+                }
             is PlaybackRequest.RecordingFile -> startRecordingFile(current)
         }
     }
@@ -928,6 +940,37 @@ class PlayerViewModel @Inject constructor(
             showNotice(if (favorite) PlayerNotice.FavoriteAdded else PlayerNotice.FavoriteRemoved)
         }
     }
+
+    /**
+     * Resolves the movie or episode being shown to a plain URL for another video app. The
+     * screen performs the hand-off; if that fails, [onExternalLaunchFailed] takes over.
+     */
+    fun openInExternalPlayer() {
+        if (kind != PlayerKind.VOD) return
+        val itemId = currentVodItemId() ?: return
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _ui.update { it.copy(loading = true, failure = null) }
+            when (val result = resolveExternalVod(itemId)) {
+                is Outcome.Ok -> _ui.update { it.copy(loading = false, externalLaunch = ExternalLaunch(result.value, it.title)) }
+                is Outcome.Err -> fail(PlayerProblem.STREAM_UNAVAILABLE, result.error)
+            }
+        }
+    }
+
+    fun externalLaunchConsumed() {
+        _ui.update { it.copy(externalLaunch = null) }
+    }
+
+    /** No app could open the stream. A hand-off that was meant to replace the player falls back to it. */
+    fun onExternalLaunchFailed() {
+        if (vod != null) return
+        val itemId = currentVodItemId() ?: return
+        val fromStart = (request as? PlaybackRequest.Vod)?.fromStart == true
+        startVod(itemId, if (fromStart) 0L else null, null)
+    }
+
+    private fun currentVodItemId(): String? = vod?.item?.id ?: (request as? PlaybackRequest.Vod)?.itemId
 
     /** Starts recording the channel being watched, or stops the recording already running on it. */
     fun toggleRecording() {

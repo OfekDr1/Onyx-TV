@@ -82,6 +82,7 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                         requestedSection = Section.GUIDE
                         back()
                     },
+                    onPlay = actions.play,
                 )
             }
         }

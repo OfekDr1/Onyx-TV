@@ -17,8 +17,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import android.widget.Toast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -26,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,9 +48,11 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.meridian.domain.model.MediaItem
+import com.meridian.domain.model.Outcome
 import com.meridian.domain.model.PlaybackRequest
 import com.meridian.domain.model.Season
 import com.meridian.tv.R
+import com.meridian.tv.player.openInExternalPlayer
 import com.meridian.tv.ui.components.ButtonStyle
 import com.meridian.tv.ui.components.EmptyState
 import com.meridian.tv.ui.components.FocusMemoryScope
@@ -66,11 +71,13 @@ import com.meridian.tv.ui.theme.Type
 import com.meridian.tv.ui.util.TimeText
 import com.meridian.tv.ui.util.durationText
 import com.meridian.tv.ui.util.errorText
+import kotlinx.coroutines.launch
 
 @Composable
 fun MovieDetailScreen(onPlay: (PlaybackRequest) -> Unit, onBack: () -> Unit, viewModel: MovieDetailViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     LifecycleResumeEffect(Unit) {
         viewModel.refresh()
         onPauseOrDispose { }
@@ -118,6 +125,23 @@ fun MovieDetailScreen(onPlay: (PlaybackRequest) -> Unit, onBack: () -> Unit, vie
                                     style = ButtonStyle.PRIMARY,
                                     onClick = { onPlay(PlaybackRequest.Vod(item.id, fromStart = false)) },
                                     modifier = Modifier.focusMemory("play", default = true),
+                                )
+                                MButton(
+                                    text = stringResource(R.string.action_open_external),
+                                    icon = Icons.Rounded.OpenInNew,
+                                    onClick = {
+                                        scope.launch {
+                                            when (val result = viewModel.externalStreamUrl()) {
+                                                is Outcome.Ok -> context.openInExternalPlayer(result.value, item.name)
+                                                is Outcome.Err -> Toast.makeText(
+                                                    context,
+                                                    context.errorText(result.error),
+                                                    Toast.LENGTH_LONG,
+                                                ).show()
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.focusMemory("external"),
                                 )
                                 if (item.canResume) {
                                     MButton(

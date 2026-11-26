@@ -27,6 +27,7 @@
     <string name="action_watch_live">צפייה בשידור חי</string>
     <string name="action_record">הקלטה</string>
     <string name="action_cancel_recording">ביטול הקלטה</string>
+    <string name="action_open_external">פתיחה בנגן חיצוני</string>
     <string name="action_stop_recording">עצירת הקלטה</string>
     <string name="open_settings">פתיחת ההגדרות</string>
     <string name="track_selected">נבחר</string>
@@ -235,6 +236,10 @@
     <string name="player_error_stream">לא ניתן היה לפתוח את השידור.</string>
     <string name="player_error_playback">הניגון נעצר בגלל שגיאה בשידור.</string>
     <string name="player_error_zap_hint">למעלה או למטה להחלפת ערוץ.</string>
+    <string name="player_epg_title">לוח שידורים</string>
+    <string name="player_epg_hint">תוכנית שעברה: צפייה מהארכיון · שידור חי: צפייה · לחיצה ארוכה על OK בתוכנית חיה או עתידית: הקלטה</string>
+    <string name="player_epg_empty">אין תוכניות שמורות ליום הזה.</string>
+    <string name="external_player_missing">לא מותקנת אפליקציית וידאו לפתיחת התוכן. התקן את VLC או נגן וידאו אחר, או השתמש בנגן המובנה.</string>
     <string name="player_back_to_live">חזרה לשידור חי</string>
     <string name="player_timeshift_unavailable">לערוץ הזה אין ארכיון לרגע הזה</string>
     <string name="player_quality">איכות וידאו</string>
@@ -268,6 +273,9 @@
     <string name="settings_clear_cache_confirm">ניקוי המטמון</string>
     <string name="settings_cache_cleared">המטמון נוקה. לוח השידורים יורד מחדש.</string>
     <string name="settings_playback">ניגון</string>
+    <string name="settings_vod_player">נגן VOD</string>
+    <string name="vod_player_builtin">הנגן המובנה</string>
+    <string name="vod_player_external">נגן חיצוני</string>
     <string name="settings_buffer_mode">מצב מאגר הנגן</string>
     <string name="settings_buffer_note">ייכנס לתוקף בניגון הבא.</string>
     <string name="buffer_fast">זפזופ מהיר</string>

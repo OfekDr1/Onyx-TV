@@ -20,6 +20,7 @@ import com.meridian.domain.model.KeyAction
 import com.meridian.domain.model.KeyBindings
 import com.meridian.domain.model.RemoteKey
 import com.meridian.domain.model.StartScreen
+import com.meridian.domain.model.VodPlayer
 import com.meridian.domain.repository.SettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
@@ -63,6 +64,7 @@ class AppPreferences @Inject constructor(
             epgOffsetMinutes = AppSettings.normalizeEpgOffset(prefs[EPG_OFFSET] ?: 0),
             autoPlayNextEpisode = prefs[AUTO_PLAY_NEXT] ?: true,
             bufferMode = enumOrNull<BufferMode>(prefs[BUFFER_MODE]) ?: BufferMode.FAST_ZAPPING,
+            vodPlayer = enumOrNull<VodPlayer>(prefs[VOD_PLAYER]) ?: VodPlayer.BUILT_IN,
             showLiveClock = prefs[SHOW_CLOCK] ?: false,
             recordingLocation = prefs[RECORDING_LOCATION]?.takeIf { it.isNotBlank() },
             keys = KeyBindings(keys),
@@ -76,6 +78,7 @@ class AppPreferences @Inject constructor(
         prefs[EPG_OFFSET] = AppSettings.normalizeEpgOffset(value.epgOffsetMinutes)
         prefs[AUTO_PLAY_NEXT] = value.autoPlayNextEpisode
         prefs[BUFFER_MODE] = value.bufferMode.name
+        prefs[VOD_PLAYER] = value.vodPlayer.name
         prefs[SHOW_CLOCK] = value.showLiveClock
         val location = value.recordingLocation?.trim()
         if (location.isNullOrEmpty()) prefs.remove(RECORDING_LOCATION) else prefs[RECORDING_LOCATION] = location
@@ -180,6 +183,7 @@ class AppPreferences @Inject constructor(
         val EPG_OFFSET = intPreferencesKey("epg_offset_minutes")
         val AUTO_PLAY_NEXT = booleanPreferencesKey("auto_play_next_episode")
         val BUFFER_MODE = stringPreferencesKey("buffer_mode")
+        val VOD_PLAYER = stringPreferencesKey("vod_player")
         val SHOW_CLOCK = booleanPreferencesKey("show_live_clock")
         val RECORDING_LOCATION = stringPreferencesKey("recording_location")
         const val KEY_PREFIX = "key_"

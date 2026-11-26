@@ -54,6 +54,12 @@ interface JellyfinRepository {
         quality: VideoQuality = VideoQuality.AUTO,
     ): Outcome<VodPlayback>
 
+    /**
+     * A plain URL another video app can open, with the session's credentials carried in the
+     * address because such apps receive no request headers. Direct play when the server allows it.
+     */
+    suspend fun getExternalStreamUrl(itemId: String): Outcome<String>
+
     /** The intro range reported by the server or its Intro Skipper plugin, if any. */
     suspend fun getIntroSegment(itemId: String): IntroSegment?
 
