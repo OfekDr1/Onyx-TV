@@ -66,6 +66,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
@@ -142,6 +143,7 @@ import com.meridian.tv.ui.util.rememberNow
 import com.meridian.tv.ui.vod.episodeLabel
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private enum class Overlay { NONE, HUD, CHANNELS, TRACKS, QUALITY }
 
@@ -229,6 +231,8 @@ fun PlayerScreen(
     }
 
     LaunchedEffect(ui.finished) { if (ui.finished) onExit() }
+    // A catch-up programme opens with its title and timeline showing.
+    LaunchedEffect(ui.kind) { if (ui.kind == PlayerKind.CATCHUP) showHud() }
     LaunchedEffect(ui.externalLaunch) {
         val launch = ui.externalLaunch ?: return@LaunchedEffect
         viewModel.externalLaunchConsumed()
@@ -497,6 +501,8 @@ fun PlayerScreen(
                 qualityFocus = qualityFocus,
                 onTracks = { overlay = Overlay.TRACKS },
                 onQuality = { overlay = Overlay.QUALITY },
+                // The catch-up was opened from the live player, which is still underneath.
+                onBackToLive = onExit,
                 onInteraction = { activity++ },
             )
         }
@@ -912,6 +918,7 @@ private fun PlaybackHud(
     qualityFocus: FocusRequester,
     onTracks: () -> Unit,
     onQuality: () -> Unit,
+    onBackToLive: () -> Unit,
     onInteraction: () -> Unit,
 ) {
     val clock by viewModel.playbackClock.collectAsStateWithLifecycle()
@@ -1000,6 +1007,9 @@ private fun PlaybackHud(
                     }
                     if (ui.hasNextEpisode) {
                         MButton(stringResource(R.string.player_next_episode), viewModel::playNextEpisode, icon = Icons.Rounded.SkipNext)
+                    }
+                    if (ui.kind == PlayerKind.CATCHUP) {
+                        MButton(stringResource(R.string.player_back_to_live), onBackToLive, icon = Icons.Rounded.SkipNext, style = ButtonStyle.PRIMARY)
                     }
                 }
             }
@@ -1096,6 +1106,8 @@ private fun ChannelOverlay(
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (focusIndex - 3).coerceAtLeast(0))
     val rowFocus = remember { HashMap<String, FocusRequester>() }
     fun rowRequester(id: String): FocusRequester = rowFocus.getOrPut(id) { FocusRequester() }
+    val epgPanelFocus = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
     var epgOwnerId by remember { mutableStateOf<String?>(null) }
     var shownEpg by remember { mutableStateOf<Channel?>(null) }
 
@@ -1135,7 +1147,12 @@ private fun ChannelOverlay(
                             .focusRequester(rowRequester(channel.id))
                             .onKeyEvent { event ->
                                 if (event.type == KeyEventType.KeyDown && event.key == towardsSchedule) {
-                                    onOpenEpg(channel)
+                                    // Already open: focus is still on the list, so move it into the schedule.
+                                    if (epgChannel != null) {
+                                        scope.launch { epgPanelFocus.requestFocusSafely() }
+                                    } else {
+                                        onOpenEpg(channel)
+                                    }
                                     true
                                 } else {
                                     false
@@ -1155,6 +1172,7 @@ private fun ChannelOverlay(
             shownEpg?.let { channel ->
                 VerticalEpgPanel(
                     channel = channel,
+                    focusRequester = epgPanelFocus,
                     onCatchup = { onCatchup(channel, it) },
                     onWatchLive = { onWatchLive(channel) },
                     onLeave = onCloseEpg,

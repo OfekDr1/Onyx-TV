@@ -34,7 +34,14 @@ import com.meridian.tv.ui.vod.SeriesDetailScreen
 fun AppNavigation(navController: NavHostController = rememberNavController()) {
     val actions = remember(navController) {
         HomeActions(
-            play = { navController.navigate(Routes.player(it)) { launchSingleTop = true } },
+            play = { request ->
+                // Every player route shares one destination, so launchSingleTop alone would reuse
+                // the open player and drop the new request. Only the same request is treated as a repeat.
+                val open = navController.currentBackStackEntry?.arguments?.getString(Routes.ARG_REQUEST)
+                navController.navigate(Routes.player(request)) {
+                    launchSingleTop = open == PlaybackRoute.encode(request)
+                }
+            },
             openMovie = { navController.navigate(Routes.movie(it)) { launchSingleTop = true } },
             openSeries = { navController.navigate(Routes.series(it)) { launchSingleTop = true } },
             editSource = { navController.navigate(Routes.sourceEditor(it)) { launchSingleTop = true } },

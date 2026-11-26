@@ -18,11 +18,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -185,6 +188,7 @@ class ChannelEpgViewModel @Inject constructor(
 @Composable
 internal fun VerticalEpgPanel(
     channel: Channel,
+    focusRequester: FocusRequester,
     onCatchup: (EpgProgram) -> Unit,
     onWatchLive: (EpgProgram) -> Unit,
     onLeave: () -> Unit,
@@ -196,13 +200,22 @@ internal fun VerticalEpgPanel(
     val locale = currentLocale()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val towardsChannels = if (rtl) Key.DirectionRight else Key.DirectionLeft
-    val chipFocus = remember { FocusRequester() }
     val window = state.window
     val programs = state.programs
+    val rowsReady = programs != null && programs.isNotEmpty()
+    // The programme on air is where focus lands; with no rows, the selected day chip takes it.
+    val focusRow = remember(programs) {
+        programs?.indexOfFirst { it.timingAt(now) == ProgramTiming.AIRING }?.takeIf { it >= 0 } ?: 0
+    }
+    var entered by remember(channel.id) { mutableStateOf(false) }
+    val ready = window != null && programs != null
 
     LaunchedEffect(channel.id) { viewModel.open(channel) }
-    LaunchedEffect(window != null) {
-        if (window != null) chipFocus.requestFocusSafely()
+    LaunchedEffect(ready) {
+        if (ready && !entered) {
+            entered = true
+            focusRequester.requestFocusSafely()
+        }
     }
 
     Column(modifier.fillMaxHeight().width(560.dp).background(PanelColor).padding(top = 28.dp)) {
@@ -228,6 +241,7 @@ internal fun VerticalEpgPanel(
         )
         if (window != null) {
             LazyRow(
+                modifier = Modifier.focusRestorer(),
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -237,7 +251,9 @@ internal fun VerticalEpgPanel(
                         selected = offset == state.dayOffset,
                         onClick = { viewModel.selectDay(offset) },
                         modifier = Modifier
-                            .then(if (offset == 0) Modifier.focusRequester(chipFocus) else Modifier)
+                            .then(
+                                if (offset == state.dayOffset && !rowsReady) Modifier.focusRequester(focusRequester) else Modifier,
+                            )
                             .onKeyEvent { event ->
                                 if (index == 0 && event.pressed(towardsChannels)) {
                                     onLeave()
@@ -261,20 +277,28 @@ internal fun VerticalEpgPanel(
                     modifier = Modifier.align(Alignment.Center).padding(28.dp),
                 )
                 else -> {
-                    val initialIndex = remember(programs) {
-                        programs.indexOfFirst { it.timingAt(now) != ProgramTiming.PAST }.coerceAtLeast(0)
-                    }
-                    val listState = key(state.dayOffset) { rememberLazyListState(initialFirstVisibleItemIndex = initialIndex) }
+                    val listState = key(state.dayOffset) { rememberLazyListState(initialFirstVisibleItemIndex = focusRow) }
                     LazyColumn(
                         state = listState,
+                        modifier = Modifier.focusRestorer(),
                         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = Dimens.SafeVertical),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        items(programs, key = { it.startMs }) { program ->
+                        itemsIndexed(programs, key = { _, program -> program.startMs }) { index, program ->
                             val timing = program.timingAt(now)
                             val recorded = state.pending.firstOrNull { it.startMs == program.startMs }
                             val toggle = { viewModel.toggleRecord(program) }
                             ListRow(
+                                modifier = Modifier
+                                    .then(if (index == focusRow) Modifier.focusRequester(focusRequester) else Modifier)
+                                    .onKeyEvent { event ->
+                                        if (event.pressed(towardsChannels)) {
+                                            onLeave()
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    },
                                 onClick = {
                                     when (timing) {
                                         ProgramTiming.PAST -> onCatchup(program)
@@ -285,14 +309,6 @@ internal fun VerticalEpgPanel(
                                 onLongClick = if (timing == ProgramTiming.PAST) null else toggle,
                                 color = Palette.Surface.copy(alpha = 0.6f),
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                modifier = Modifier.onKeyEvent { event ->
-                                    if (event.pressed(towardsChannels)) {
-                                        onLeave()
-                                        true
-                                    } else {
-                                        false
-                                    }
-                                },
                             ) {
                                 Text(
                                     TimeText.range(program.startMs, program.endMs),

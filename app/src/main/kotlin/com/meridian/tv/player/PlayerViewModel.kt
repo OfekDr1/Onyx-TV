@@ -770,7 +770,7 @@ class PlayerViewModel @Inject constructor(
     private fun publishClock() {
         _clock.value = PlaybackClock(
             positionMs = lastPositionMs,
-            durationMs = player.duration.takeIf { it > 0 } ?: vod?.durationMs ?: 0L,
+            durationMs = player.duration.takeIf { it > 0 } ?: vod?.durationMs ?: catchupLengthMs(),
             bufferedMs = player.bufferedPosition.coerceAtLeast(0),
         )
         val seekable = canSeek()
@@ -778,7 +778,11 @@ class PlayerViewModel @Inject constructor(
     }
 
     private fun isSeekable(): Boolean =
-        kind != PlayerKind.LIVE && player.isCurrentMediaItemSeekable && player.duration > 0
+        kind != PlayerKind.LIVE && player.isCurrentMediaItemSeekable && (player.duration > 0 || catchupLengthMs() > 0)
+
+    /** An archive stream reports no length, so the programme's own span stands in for it. */
+    private fun catchupLengthMs(): Long =
+        if (kind == PlayerKind.CATCHUP) _ui.value.catchupEndMs - _ui.value.catchupStartMs else 0L
 
     /** A live channel can always be asked to rewind; whether the provider has the archive shows when it is tried. */
     private fun canSeek(): Boolean =
@@ -889,7 +893,8 @@ class PlayerViewModel @Inject constructor(
             return
         }
         if (!isSeekable()) return
-        val target = (player.currentPosition + deltaMs).coerceIn(0L, (player.duration - 1_000L).coerceAtLeast(0L))
+        val length = player.duration.takeIf { it > 0 } ?: catchupLengthMs()
+        val target = (player.currentPosition + deltaMs).coerceIn(0L, (length - 1_000L).coerceAtLeast(0L))
         player.seekTo(target)
     }
 
