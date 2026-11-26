@@ -90,7 +90,7 @@ fun LiveScreen(actions: HomeActions, onOpenSettings: () -> Unit, viewModel: Live
                     categories = state.categories,
                     selected = state.group,
                     onSelect = viewModel::selectGroup,
-                    modifier = Modifier.width(232.dp).fillMaxHeight(),
+                    modifier = Modifier.width(200.dp).fillMaxHeight(),
                 )
                 ChannelList(
                     state = state,
@@ -237,7 +237,7 @@ private fun ChannelList(
                                 .onFocusChanged { if (it.isFocused) onFocus(channel) }
                                 .focusMemory("channel:${channel.id}"),
                         ) {
-                            ChannelRowContent(channel, nowPlaying[channel.id], nowMs)
+                            ChannelRowContent(channel, nowPlaying[channel.id], nowMs, nameMaxLines = 2)
                         }
                     }
                 }

@@ -28,7 +28,7 @@ import com.meridian.tv.ui.theme.Type
 
 /** Number, logo, name and the programme on air: the same row in Live TV and the player overlay. */
 @Composable
-fun RowScope.ChannelRowContent(channel: Channel, program: EpgProgram?, nowMs: Long) {
+fun RowScope.ChannelRowContent(channel: Channel, program: EpgProgram?, nowMs: Long, nameMaxLines: Int = 1) {
     Text(
         text = channel.number.toString(),
         style = Type.Label,
@@ -39,7 +39,7 @@ fun RowScope.ChannelRowContent(channel: Channel, program: EpgProgram?, nowMs: Lo
     )
     ChannelLogo(channel.logoUrl, channel.name)
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(channel.name, style = Type.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(channel.name, style = Type.Body, fontWeight = FontWeight.SemiBold, maxLines = nameMaxLines, overflow = TextOverflow.Ellipsis)
         if (program != null) {
             Text(program.title, style = Type.Caption, color = dimContent(), maxLines = 1, overflow = TextOverflow.Ellipsis)
             ProgressLine(
