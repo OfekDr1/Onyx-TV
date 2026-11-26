@@ -102,12 +102,16 @@ class DiscoverViewModel @Inject constructor(
 
     fun selectTab(tab: DiscoverTab) {
         _state.update { it.copy(tab = tab) }
-        loadShelves(shelvesOf(tab, _state.value.genresType))
+        if (tab == DiscoverTab.GENRES) {
+            openFirstGenre(_state.value.genresType)
+        } else {
+            loadShelves(shelvesOf(tab, _state.value.genresType))
+        }
     }
 
     fun setGenresType(type: DiscoverMediaType) {
         _state.update { it.copy(genresType = type) }
-        loadShelves(shelvesOf(DiscoverTab.GENRES, type))
+        openFirstGenre(type)
     }
 
     fun onQueryChange(query: String) {
@@ -232,8 +236,21 @@ class DiscoverViewModel @Inject constructor(
 
     private fun loadGenres(type: DiscoverMediaType) {
         viewModelScope.launch {
-            val genres = catalog.genres(type).getOrNull().orEmpty()
-            updateBrowse(type) { it.copy(genres = genres) }
+            val result = catalog.genres(type)
+            updateBrowse(type) { it.copy(genres = result.getOrNull().orEmpty()) }
+            result.errorOrNull()?.let { error -> _state.update { it.copy(error = error) } }
+            if (_state.value.tab == DiscoverTab.GENRES && _state.value.genresType == type) openFirstGenre(type)
+        }
+    }
+
+    /** The Genres tab opens on its first genre, so its grid is filtered from the start. */
+    private fun openFirstGenre(type: DiscoverMediaType) {
+        val browse = if (type == DiscoverMediaType.MOVIE) _state.value.movieBrowse else _state.value.tvBrowse
+        val first = browse.genres?.firstOrNull()
+        if (browse.selected == null && first != null) {
+            selectGenre(type, first)
+        } else {
+            loadShelves(listOf(genreShelf(type)))
         }
     }
 

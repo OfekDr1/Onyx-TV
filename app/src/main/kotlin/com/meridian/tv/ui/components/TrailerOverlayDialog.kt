@@ -1,6 +1,8 @@
 package com.meridian.tv.ui.components
 
 import android.content.Context
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -124,8 +126,8 @@ fun TrailerOverlayDialog(title: String, trailerUrl: String, onClose: () -> Unit)
 
 /**
  * The embed page in a WebView. YouTube refuses a bare embed URL in a WebView (Error 152-4), so the
- * player is an iframe inside a page that claims to come from YouTube, with a desktop browser agent.
- * The page is not focusable, so the D-pad stays on the overlay's buttons.
+ * player is an iframe inside a page loaded from a base URL. The page is not focusable, so the
+ * D-pad stays on the overlay's buttons.
  */
 @Composable
 private fun YouTubePlayer(videoKey: String, modifier: Modifier) {
@@ -133,23 +135,17 @@ private fun YouTubePlayer(videoKey: String, modifier: Modifier) {
     val webView = remember(videoKey) {
         WebView(context).apply {
             setBackgroundColor(android.graphics.Color.BLACK)
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             isFocusable = false
             isFocusableInTouchMode = false
             webViewClient = WebViewClient()
             webChromeClient = WebChromeClient()
             settings.apply {
-                userAgentString = DESKTOP_CHROME_USER_AGENT
                 javaScriptEnabled = true
                 domStorageEnabled = true
                 mediaPlaybackRequiresUserGesture = false
             }
-            loadDataWithBaseURL(
-                "https://www.youtube.com",
-                youtubePlayerHtml(videoKey),
-                "text/html",
-                "UTF-8",
-                "https://www.youtube.com",
-            )
+            loadDataWithBaseURL("https://meridian.tv", youtubePlayerHtml(videoKey), "text/html", "UTF-8", null)
         }
     }
     DisposableEffect(webView) {
@@ -158,11 +154,15 @@ private fun YouTubePlayer(videoKey: String, modifier: Modifier) {
             webView.destroy()
         }
     }
-    AndroidView(factory = { webView }, modifier = modifier)
+    AndroidView(
+        factory = {
+            webView.apply {
+                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            }
+        },
+        modifier = modifier,
+    )
 }
-
-private const val DESKTOP_CHROME_USER_AGENT =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 /** A full-viewport page holding the YouTube player iframe for [videoKey]. */
 private fun youtubePlayerHtml(videoKey: String): String = """
@@ -170,11 +170,10 @@ private fun youtubePlayerHtml(videoKey: String): String = """
     <html>
     <head>
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <style>html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-    iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; }</style>
+    <style>html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }</style>
     </head>
     <body>
-    <iframe src="https://www.youtube.com/embed/$videoKey?autoplay=1&playsinline=1&rel=0&modestbranding=1&origin=https://www.youtube.com" frameborder="0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
+    <iframe width="100%" height="100%" src="https://www.youtube-nocookie.com/embed/$videoKey?autoplay=1&playsinline=1&controls=1&rel=0" frameborder="0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
     </body>
     </html>
     """.trimIndent()

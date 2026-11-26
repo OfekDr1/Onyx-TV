@@ -7,7 +7,9 @@ import com.meridian.domain.model.RequestProgress
 import com.meridian.domain.model.TitleRef
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class DiscoverRulesTest {
     private fun item(id: Int, status: MediaRequestStatus = MediaRequestStatus.NONE, type: DiscoverMediaType = DiscoverMediaType.MOVIE) =
@@ -83,6 +85,14 @@ class DiscoverRulesTest {
         assertEquals("he", DiscoverRules.seerrLanguage("iw"))
         assertEquals("en", DiscoverRules.seerrLanguage("en"))
         assertEquals("en", DiscoverRules.seerrLanguage(null))
+    }
+
+    @Test
+    fun onlyHebrewOriginalsAreExcluded() {
+        assertTrue(DiscoverRules.isHebrewOriginal("he"))
+        assertTrue(DiscoverRules.isHebrewOriginal("IW"))
+        assertFalse(DiscoverRules.isHebrewOriginal("en"))
+        assertFalse(DiscoverRules.isHebrewOriginal(null))
     }
 
     @Test
