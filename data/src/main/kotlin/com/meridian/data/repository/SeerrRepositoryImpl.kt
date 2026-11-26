@@ -51,12 +51,12 @@ class SeerrRepositoryImpl @Inject constructor(
     }
 
     override suspend fun trending(page: Int): Outcome<DiscoverPage> = call {
-        SeerrMapper.page(trending(page, seerrLanguage()))
+        SeerrMapper.page(trending(page, seerrLanguage())).internationalOnly()
     }
 
     override suspend fun feed(source: DiscoverSource, page: Int): Outcome<DiscoverPage> = call {
         val language = seerrLanguage()
-        when (source) {
+        val result = when (source) {
             is DiscoverSource.Movies -> SeerrMapper.page(
                 discoverMovies(page, language, source.genreId, source.sort.wire),
                 DiscoverMediaType.MOVIE,
@@ -71,15 +71,8 @@ class SeerrRepositoryImpl @Inject constructor(
             )
             is DiscoverSource.Network -> SeerrMapper.page(tvNetwork(source.networkId, page, language), DiscoverMediaType.TV)
             is DiscoverSource.Studio -> SeerrMapper.page(movieStudio(source.studioId, page, language), DiscoverMediaType.MOVIE)
-            is DiscoverSource.Language -> SeerrMapper.page(
-                if (source.type == DiscoverMediaType.MOVIE) {
-                    movieLanguage(source.code, page, language)
-                } else {
-                    tvLanguage(source.code, page, language)
-                },
-                source.type,
-            )
         }
+        result.internationalOnly()
     }
 
     override suspend fun myRequests(take: Int): Outcome<List<MyRequest>> = call {
@@ -95,10 +88,17 @@ class SeerrRepositoryImpl @Inject constructor(
             refs.map { (dto, type, tmdbId) ->
                 async {
                     // A title that fails to load still shows its download, just without a name or poster.
-                    val details = runCatching { if (type == DiscoverMediaType.MOVIE) movie(tmdbId, language) else tv(tmdbId, language) }
+                    val detail = runCatching { if (type == DiscoverMediaType.MOVIE) movie(tmdbId, language) else tv(tmdbId, language) }
                         .getOrNull()
-                        ?.let { SeerrMapper.item(it, type, now) }
-                    SeerrMapper.myRequest(dto, type, tmdbId, details, now)
+                    val details = detail?.let { SeerrMapper.item(it, type, now) }
+                    SeerrMapper.myRequest(
+                        dto,
+                        type,
+                        tmdbId,
+                        details,
+                        now,
+                        detailDownloads = SeerrMapper.downloadsOf(detail?.mediaInfo),
+                    )
                 }
             }.awaitAll()
         }
@@ -126,7 +126,7 @@ class SeerrRepositoryImpl @Inject constructor(
         } else {
             tvRecommendations(tmdbId, language = language)
         }
-        SeerrMapper.items(page.results, type)
+        SeerrMapper.items(page.results, type).filterNot { DiscoverRules.isHebrewOriginal(it.originalLanguage) }
     }
 
     override suspend fun requestServers(type: DiscoverMediaType): Outcome<List<SeerrServer>> = call {
@@ -202,6 +202,10 @@ class SeerrRepositoryImpl @Inject constructor(
 
     /** Seerr's `language` for titles: Hebrew when the app runs in Hebrew, English otherwise. */
     private fun seerrLanguage(): String = DiscoverRules.seerrLanguage(Locale.getDefault().language)
+
+    /** Discover lists only titles not originally made in Hebrew. Their Hebrew translations still show. */
+    private fun DiscoverPage.internationalOnly(): DiscoverPage =
+        copy(items = items.filterNot { DiscoverRules.isHebrewOriginal(it.originalLanguage) })
 
     /** Runs one Seerr call against the stored server. Nothing is sent when no server is configured. */
     private suspend fun <T> call(block: suspend SeerrApi.() -> T): Outcome<T> = withContext(dispatchers.io) {

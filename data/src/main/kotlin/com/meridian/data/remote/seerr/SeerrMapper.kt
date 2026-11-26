@@ -33,14 +33,19 @@ object SeerrMapper {
             backdropUrl = dto.backdropPath?.let { BACKDROP_BASE + it },
             status = DiscoverRules.statusFromSeerr(info?.status),
             genreIds = dto.genreIds ?: dto.genres?.map { it.id }.orEmpty(),
+            originalLanguage = dto.originalLanguage?.takeIf { it.isNotBlank() },
             seasons = seasons(dto),
             trailerUrl = trailerUrl(dto.relatedVideos),
             requestIds = info?.requests.orEmpty()
                 .filter { DiscoverRules.isActiveRequest(it.status) }
                 .mapNotNull { it.id },
-            download = download(info?.downloadStatus.orEmpty() + info?.downloadStatus4k.orEmpty(), nowMillis),
+            download = download(downloadsOf(info), nowMillis),
         )
     }
+
+    /** Every download Seerr lists for a title, in 1080p and 4K. */
+    fun downloadsOf(info: SeerrMediaInfoDto?): List<SeerrDownloadDto> =
+        info?.downloadStatus.orEmpty() + info?.downloadStatus4k.orEmpty()
 
     /** A Radarr or Sonarr server with its profiles and root folders. Entries without an id are left out. */
     fun server(dto: SeerrServiceDto): SeerrServer = SeerrServer(
@@ -100,7 +105,8 @@ object SeerrMapper {
 
     /**
      * A request with its download progress. [details] supplies the title and poster, which the
-     * request itself does not carry.
+     * request itself does not carry. The request's own downloads are used when it lists any;
+     * otherwise [detailDownloads] from the title's detail call are used.
      */
     fun myRequest(
         dto: SeerrMediaRequestDto,
@@ -108,15 +114,18 @@ object SeerrMapper {
         tmdbId: Int,
         details: DiscoverItem?,
         nowMillis: Long,
+        detailDownloads: List<SeerrDownloadDto> = emptyList(),
     ): MyRequest {
         val media = dto.media
-        val download = download(media?.downloadStatus.orEmpty() + media?.downloadStatus4k.orEmpty(), nowMillis)
+        val downloads = media?.downloadStatus.orEmpty() + media?.downloadStatus4k.orEmpty()
+        val active = downloads.ifEmpty { detailDownloads }
+        val download = download(active, nowMillis)
         return MyRequest(
             mediaType = mediaType,
             tmdbId = tmdbId,
             title = details?.title.orEmpty(),
             posterUrl = details?.posterUrl,
-            state = DiscoverRules.requestProgressFromSeerr(media?.status ?: dto.status),
+            state = DiscoverRules.requestProgressFromSeerr(media?.status ?: dto.status, hasDownloads = active.isNotEmpty()),
             progress = download?.progress,
             remainingMillis = download?.remainingMillis,
         )
@@ -128,10 +137,10 @@ object SeerrMapper {
      * longest of the downloads' own estimates. Null when nothing is downloading or nothing is known.
      */
     fun download(downloads: List<SeerrDownloadDto>, nowMillis: Long): DownloadStatus? {
-        val sized = downloads.filter { (it.size ?: 0.0) > 0.0 && it.sizeLeft != null }
+        val sized = downloads.filter { (it.size ?: 0L) > 0L && it.sizeLeft != null }
         val progress = DiscoverRules.downloadProgress(
-            totalBytes = sized.sumOf { it.size ?: 0.0 },
-            bytesLeft = sized.sumOf { it.sizeLeft ?: 0.0 },
+            totalBytes = sized.sumOf { it.size ?: 0L }.toDouble(),
+            bytesLeft = sized.sumOf { it.sizeLeft ?: 0L }.toDouble(),
         )
         val remaining = downloads.mapNotNull {
             DiscoverRules.downloadRemainingMillis(millisOf(it.estimatedCompletionTime), it.timeLeft, nowMillis)

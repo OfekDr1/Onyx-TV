@@ -22,6 +22,7 @@ data class SeerrMediaDto(
     @SerialName("mediaType") val mediaType: String? = null,
     @SerialName("title") val title: String? = null,
     @SerialName("name") val name: String? = null,
+    @SerialName("originalLanguage") val originalLanguage: String? = null,
     @SerialName("overview") val overview: String? = null,
     @SerialName("posterPath") val posterPath: String? = null,
     @SerialName("backdropPath") val backdropPath: String? = null,
@@ -104,12 +105,12 @@ data class SeerrRequestMediaDto(
     @SerialName("downloadStatus4k") val downloadStatus4k: List<SeerrDownloadDto>? = null,
 )
 
-/** One active download. Sizes are in bytes; the estimate is an ISO-8601 timestamp. */
+/** One active download. Sizes are in bytes, which can exceed 2 GB; the estimate is an ISO-8601 timestamp. */
 @Serializable
 data class SeerrDownloadDto(
     @SerialName("title") val title: String? = null,
-    @SerialName("size") val size: Double? = null,
-    @SerialName("sizeLeft") val sizeLeft: Double? = null,
+    @SerialName("size") val size: Long? = null,
+    @SerialName("sizeLeft") val sizeLeft: Long? = null,
     @SerialName("status") val status: String? = null,
     @SerialName("timeLeft") val timeLeft: String? = null,
     @SerialName("estimatedCompletionTime") val estimatedCompletionTime: String? = null,

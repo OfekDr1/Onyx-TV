@@ -116,7 +116,14 @@ class RecommendedForYouUseCase @Inject constructor(
         if (watched.isEmpty()) return emptyList()
         val lists = coroutineScope {
             watched.take(SEED_COUNT).map { title ->
-                async { seerr.recommendations(title.mediaType, title.tmdbId).getOrNull().orEmpty() }
+                async {
+                    val seed = seerr.details(title.mediaType, title.tmdbId).getOrNull()
+                    if (DiscoverRules.isHebrewOriginal(seed?.originalLanguage)) {
+                        emptyList()
+                    } else {
+                        seerr.recommendations(title.mediaType, title.tmdbId).getOrNull().orEmpty()
+                    }
+                }
             }.awaitAll()
         }
         return DiscoverRules.recommendedFor(lists, watched, limit)

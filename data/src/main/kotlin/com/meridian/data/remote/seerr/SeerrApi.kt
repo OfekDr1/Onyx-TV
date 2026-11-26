@@ -60,20 +60,6 @@ interface SeerrApi {
         @Query("language") language: String,
     ): SeerrPageDto
 
-    @GET("api/v1/discover/movies/language/{originalLanguage}")
-    suspend fun movieLanguage(
-        @Path("originalLanguage") originalLanguage: String,
-        @Query("page") page: Int,
-        @Query("language") language: String,
-    ): SeerrPageDto
-
-    @GET("api/v1/discover/tv/language/{originalLanguage}")
-    suspend fun tvLanguage(
-        @Path("originalLanguage") originalLanguage: String,
-        @Query("page") page: Int,
-        @Query("language") language: String,
-    ): SeerrPageDto
-
     @GET("api/v1/request")
     suspend fun mediaRequests(
         @Query("take") take: Int,

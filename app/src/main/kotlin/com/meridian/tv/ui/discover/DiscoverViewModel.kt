@@ -38,9 +38,9 @@ enum class DiscoverTab { TRENDING, MOVIES, TV, GENRES }
  * loads once; the tab decides only its title.
  */
 enum class DiscoverShelfId {
-    POPULAR_MOVIES, TOP_MOVIES, UPCOMING_MOVIES, ISRAELI_MOVIES,
+    POPULAR_MOVIES, TOP_MOVIES, UPCOMING_MOVIES,
     STUDIO_MARVEL, STUDIO_WARNER, STUDIO_UNIVERSAL, STUDIO_A24,
-    POPULAR_TV, TOP_TV, ISRAELI_TV,
+    POPULAR_TV, TOP_TV,
     NETWORK_NETFLIX, NETWORK_HBO, NETWORK_APPLE, NETWORK_DISNEY, NETWORK_PRIME,
     GENRE_MOVIES, GENRE_TV,
 }
@@ -262,7 +262,6 @@ class DiscoverViewModel @Inject constructor(
             DiscoverShelfId.POPULAR_MOVIES,
             DiscoverShelfId.TOP_MOVIES,
             DiscoverShelfId.UPCOMING_MOVIES,
-            DiscoverShelfId.ISRAELI_MOVIES,
             DiscoverShelfId.STUDIO_MARVEL,
             DiscoverShelfId.STUDIO_WARNER,
             DiscoverShelfId.STUDIO_UNIVERSAL,
@@ -277,7 +276,6 @@ class DiscoverViewModel @Inject constructor(
             DiscoverShelfId.NETWORK_APPLE,
             DiscoverShelfId.NETWORK_DISNEY,
             DiscoverShelfId.NETWORK_PRIME,
-            DiscoverShelfId.ISRAELI_TV,
             DiscoverShelfId.GENRE_TV,
         )
         DiscoverTab.GENRES -> listOf(genreShelf(genresType))
@@ -287,14 +285,12 @@ class DiscoverViewModel @Inject constructor(
         DiscoverShelfId.POPULAR_MOVIES, DiscoverShelfId.GENRE_MOVIES -> DiscoverSource.Movies()
         DiscoverShelfId.TOP_MOVIES -> DiscoverSource.Movies(sort = DiscoverSort.TOP_RATED)
         DiscoverShelfId.UPCOMING_MOVIES -> DiscoverSource.Upcoming(DiscoverMediaType.MOVIE)
-        DiscoverShelfId.ISRAELI_MOVIES -> DiscoverSource.Language(DiscoverMediaType.MOVIE, DiscoverCompanies.HEBREW)
         DiscoverShelfId.STUDIO_MARVEL -> DiscoverSource.Studio(DiscoverCompanies.MARVEL)
         DiscoverShelfId.STUDIO_WARNER -> DiscoverSource.Studio(DiscoverCompanies.WARNER_BROS)
         DiscoverShelfId.STUDIO_UNIVERSAL -> DiscoverSource.Studio(DiscoverCompanies.UNIVERSAL)
         DiscoverShelfId.STUDIO_A24 -> DiscoverSource.Studio(DiscoverCompanies.A24)
         DiscoverShelfId.POPULAR_TV, DiscoverShelfId.GENRE_TV -> DiscoverSource.Shows()
         DiscoverShelfId.TOP_TV -> DiscoverSource.Shows(sort = DiscoverSort.TOP_RATED)
-        DiscoverShelfId.ISRAELI_TV -> DiscoverSource.Language(DiscoverMediaType.TV, DiscoverCompanies.HEBREW)
         DiscoverShelfId.NETWORK_NETFLIX -> DiscoverSource.Network(DiscoverCompanies.NETFLIX)
         DiscoverShelfId.NETWORK_HBO -> DiscoverSource.Network(DiscoverCompanies.HBO)
         DiscoverShelfId.NETWORK_APPLE -> DiscoverSource.Network(DiscoverCompanies.APPLE_TV)

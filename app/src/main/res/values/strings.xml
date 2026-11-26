@@ -43,8 +43,6 @@
     <string name="discover_hero_action">Details / Request</string>
     <string name="discover_top_movies">Top Rated Movies</string>
     <string name="discover_top_tv">Top Rated Series</string>
-    <string name="discover_israeli_movies">Israeli Cinema</string>
-    <string name="discover_israeli_tv">Israeli Series</string>
     <string name="discover_studio_marvel">Marvel Studios</string>
     <string name="discover_studio_warner">Warner Bros.</string>
     <string name="discover_studio_universal">Universal</string>
@@ -57,6 +55,7 @@
     <string name="request_eta_minutes">%1$dm left</string>
     <string name="request_eta_hours">%1$dh %2$dm left</string>
     <string name="request_eta_queued">Queued</string>
+    <string name="request_eta_searching">Searching...</string>
     <string name="request_eta_ready">Ready ✓</string>
     <string name="request_eta_finishing">Almost ready</string>
     <string name="request_eta_hours_only">%1$dh left</string>

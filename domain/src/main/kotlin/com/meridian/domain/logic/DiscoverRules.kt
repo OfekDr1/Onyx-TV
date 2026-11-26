@@ -27,10 +27,14 @@ object DiscoverRules {
     /** Seerr's request codes: 1 pending and 2 approved requests are still active and can be cancelled. */
     fun isActiveRequest(requestStatus: Int?): Boolean = requestStatus == 1 || requestStatus == 2
 
-    /** Seerr's `media.status` codes: 5 available, 3 and 4 downloading, anything else still waiting. */
-    fun requestProgressFromSeerr(code: Int?): RequestProgress = when (code) {
+    /**
+     * Seerr's `media.status` codes: 5 available, 3 and 4 downloading, anything else still waiting.
+     * A processing title with no download yet is being searched for on the indexers.
+     */
+    fun requestProgressFromSeerr(code: Int?, hasDownloads: Boolean = true): RequestProgress = when (code) {
         5 -> RequestProgress.AVAILABLE
-        3, 4 -> RequestProgress.DOWNLOADING
+        3 -> if (hasDownloads) RequestProgress.DOWNLOADING else RequestProgress.SEARCHING
+        4 -> RequestProgress.DOWNLOADING
         else -> RequestProgress.PENDING
     }
 
@@ -62,6 +66,10 @@ object DiscoverRules {
     /** Seerr's language for titles and overviews: Hebrew for a Hebrew locale ("he", or the older "iw"), English otherwise. */
     fun seerrLanguage(localeLanguage: String?): String =
         if (localeLanguage == "he" || localeLanguage == "iw") "he" else "en"
+
+    /** True for a title originally made in Hebrew, which Discover leaves out. Its translated metadata still shows in Hebrew. */
+    fun isHebrewOriginal(originalLanguage: String?): Boolean =
+        originalLanguage.equals("he", ignoreCase = true) || originalLanguage.equals("iw", ignoreCase = true)
 
     /**
      * Merges per-title recommendation lists into one shelf. Lists are taken round-robin so one

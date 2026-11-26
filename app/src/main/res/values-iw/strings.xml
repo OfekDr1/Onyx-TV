@@ -43,8 +43,6 @@
     <string name="discover_hero_action">פרטים / בקשה</string>
     <string name="discover_top_movies">סרטים בדירוג גבוה</string>
     <string name="discover_top_tv">סדרות בדירוג גבוה</string>
-    <string name="discover_israeli_movies">קולנוע ישראלי</string>
-    <string name="discover_israeli_tv">סדרות ישראליות</string>
     <string name="discover_studio_marvel">מארוול סטודיוס</string>
     <string name="discover_studio_warner">וורנר ברדרס</string>
     <string name="discover_studio_universal">יוניברסל</string>
@@ -57,6 +55,7 @@
     <string name="request_eta_minutes">נותרו %1$d דק׳</string>
     <string name="request_eta_hours">נותרו %1$d שע׳ %2$d דק׳</string>
     <string name="request_eta_queued">ממתין בתור</string>
+    <string name="request_eta_searching">מחפש שחרור...</string>
     <string name="request_eta_ready">זמין לצפייה ✓</string>
     <string name="request_eta_finishing">כמעט מוכן</string>
     <string name="request_eta_hours_only">נותרו %1$d שע׳</string>

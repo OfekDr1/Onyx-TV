@@ -25,6 +25,8 @@ data class DiscoverItem(
     val backdropUrl: String? = null,
     val status: MediaRequestStatus = MediaRequestStatus.NONE,
     val genreIds: List<Int> = emptyList(),
+    /** The language the title was originally made in, as an ISO 639-1 code such as "en" or "he". */
+    val originalLanguage: String? = null,
     /** A show's regular seasons, Specials excluded. Empty for movies. */
     val seasons: List<TvSeason> = emptyList(),
     /** A YouTube (or other web) trailer page, when Seerr lists one. */
@@ -69,7 +71,6 @@ sealed interface DiscoverSource {
     data class Upcoming(val type: DiscoverMediaType) : DiscoverSource
     data class Network(val networkId: Int) : DiscoverSource
     data class Studio(val studioId: Int) : DiscoverSource
-    data class Language(val type: DiscoverMediaType, val code: String) : DiscoverSource
 }
 
 /** Seerr ids of the networks and studios that Discover shows as rows. */
@@ -83,11 +84,10 @@ object DiscoverCompanies {
     const val WARNER_BROS = 174
     const val UNIVERSAL = 33
     const val A24 = 41077
-    const val HEBREW = "he"
 }
 
-/** How far a request has got: waiting for approval, being downloaded, or ready to watch. */
-enum class RequestProgress { PENDING, DOWNLOADING, AVAILABLE }
+/** How far a request has got: waiting for approval, being searched for, being downloaded, or ready to watch. */
+enum class RequestProgress { PENDING, SEARCHING, DOWNLOADING, AVAILABLE }
 
 /** One request the viewer made. [progress] and [remainingMillis] come from its active downloads. */
 data class MyRequest(

@@ -203,7 +203,6 @@ private fun DiscoverContent(
                         shelf(state, viewModel, actions, DiscoverShelfId.POPULAR_MOVIES, { stringResource(R.string.discover_popular_movies) })
                         shelf(state, viewModel, actions, DiscoverShelfId.TOP_MOVIES, { stringResource(R.string.discover_top_movies) })
                         shelf(state, viewModel, actions, DiscoverShelfId.UPCOMING_MOVIES, { stringResource(R.string.discover_upcoming_movies) })
-                        shelf(state, viewModel, actions, DiscoverShelfId.ISRAELI_MOVIES, { stringResource(R.string.discover_israeli_movies) }, hideWhenEmpty = true)
                         shelf(state, viewModel, actions, DiscoverShelfId.STUDIO_MARVEL, { stringResource(R.string.discover_studio_marvel) })
                         shelf(state, viewModel, actions, DiscoverShelfId.STUDIO_WARNER, { stringResource(R.string.discover_studio_warner) })
                         shelf(state, viewModel, actions, DiscoverShelfId.STUDIO_UNIVERSAL, { stringResource(R.string.discover_studio_universal) })
@@ -218,7 +217,6 @@ private fun DiscoverContent(
                         shelf(state, viewModel, actions, DiscoverShelfId.NETWORK_APPLE, { stringResource(R.string.discover_network_apple) })
                         shelf(state, viewModel, actions, DiscoverShelfId.NETWORK_DISNEY, { stringResource(R.string.discover_network_disney) })
                         shelf(state, viewModel, actions, DiscoverShelfId.NETWORK_PRIME, { stringResource(R.string.discover_network_prime) })
-                        shelf(state, viewModel, actions, DiscoverShelfId.ISRAELI_TV, { stringResource(R.string.discover_israeli_tv) }, hideWhenEmpty = true)
                         genreBrowse(DiscoverMediaType.TV, state, viewModel, actions)
                     }
                     DiscoverTab.GENRES -> {
@@ -461,7 +459,7 @@ private fun EtaBadge(request: MyRequest) {
     val label = requestEtaLabel(request)
     when (request.state) {
         RequestProgress.AVAILABLE -> Badge(label, Palette.Success, contentColor = Color.Black)
-        RequestProgress.PENDING -> Badge(label, Palette.SurfaceBright)
+        RequestProgress.PENDING, RequestProgress.SEARCHING -> Badge(label, Palette.SurfaceBright)
         RequestProgress.DOWNLOADING -> Badge(
             label,
             if (request.remainingMillis == null && request.progress == null) Palette.SurfaceBright else StatusBlue,
@@ -469,11 +467,12 @@ private fun EtaBadge(request: MyRequest) {
     }
 }
 
-/** "Ready", "Queued", or the download's own time left or percentage. */
+/** "Ready", "Queued", "Searching...", or the download's own time left or percentage. */
 @Composable
 private fun requestEtaLabel(request: MyRequest): String = when (request.state) {
     RequestProgress.AVAILABLE -> stringResource(R.string.request_eta_ready)
     RequestProgress.PENDING -> stringResource(R.string.request_eta_queued)
+    RequestProgress.SEARCHING -> stringResource(R.string.request_eta_searching)
     RequestProgress.DOWNLOADING ->
         downloadEtaLabel(request.progress, request.remainingMillis) ?: stringResource(R.string.request_eta_queued)
 }
