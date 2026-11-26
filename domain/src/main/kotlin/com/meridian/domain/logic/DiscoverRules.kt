@@ -52,7 +52,7 @@ object DiscoverRules {
     fun downloadRemainingMillis(estimatedCompletionMillis: Long?, timeLeft: String?, nowMillis: Long): Long? =
         remainingMillis(estimatedCompletionMillis, nowMillis) ?: timeLeftMillis(timeLeft)
 
-    private val TIME_LEFT = Regex("""(?:(\d+)\.)?(\d+):(\d{1,2}):(\d{1,2})(?:\.\d+)?""")
+    private val TIME_LEFT = Regex("""(?:(\d+)\.)?(\d+):(\d{1,2}):(\d{1,2})(?:\.\d+)?""", RegexOption.IGNORE_CASE)
 
     /** Radarr and Sonarr's time left: "HH:MM:SS" or "d.HH:MM:SS". Null when the text does not parse. */
     fun timeLeftMillis(text: String?): Long? {

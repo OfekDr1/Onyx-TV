@@ -109,8 +109,8 @@ data class SeerrRequestMediaDto(
 @Serializable
 data class SeerrDownloadDto(
     @SerialName("title") val title: String? = null,
-    @SerialName("size") val size: Long? = null,
-    @SerialName("sizeLeft") val sizeLeft: Long? = null,
+    @SerialName("size") val size: Double? = null,
+    @SerialName("sizeLeft") val sizeLeft: Double? = null,
     @SerialName("status") val status: String? = null,
     @SerialName("timeLeft") val timeLeft: String? = null,
     @SerialName("estimatedCompletionTime") val estimatedCompletionTime: String? = null,

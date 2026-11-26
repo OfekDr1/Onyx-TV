@@ -56,6 +56,7 @@
     <string name="request_eta_hours">נותרו %1$d שע׳ %2$d דק׳</string>
     <string name="request_eta_queued">ממתין בתור</string>
     <string name="request_eta_searching">מחפש שחרור...</string>
+    <string name="request_eta_downloading">מוריד...</string>
     <string name="request_eta_ready">זמין לצפייה ✓</string>
     <string name="request_eta_finishing">כמעט מוכן</string>
     <string name="request_eta_hours_only">נותרו %1$d שע׳</string>

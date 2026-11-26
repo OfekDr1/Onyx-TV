@@ -28,7 +28,6 @@ interface SeerrApi {
     suspend fun discoverMovies(
         @Query("page") page: Int,
         @Query("language") language: String,
-        @Query("genre") genre: Int? = null,
         @Query("sortBy") sortBy: String? = null,
     ): SeerrPageDto
 
@@ -36,8 +35,21 @@ interface SeerrApi {
     suspend fun discoverTv(
         @Query("page") page: Int,
         @Query("language") language: String,
-        @Query("genre") genre: Int? = null,
         @Query("sortBy") sortBy: String? = null,
+    ): SeerrPageDto
+
+    @GET("api/v1/discover/movies/genre/{genreId}")
+    suspend fun movieGenre(
+        @Path("genreId") genreId: Int,
+        @Query("page") page: Int = 1,
+        @Query("language") language: String? = null,
+    ): SeerrPageDto
+
+    @GET("api/v1/discover/tv/genre/{genreId}")
+    suspend fun tvGenre(
+        @Path("genreId") genreId: Int,
+        @Query("page") page: Int = 1,
+        @Query("language") language: String? = null,
     ): SeerrPageDto
 
     @GET("api/v1/discover/movies/upcoming")

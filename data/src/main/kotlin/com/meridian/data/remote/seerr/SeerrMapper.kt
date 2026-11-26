@@ -137,10 +137,10 @@ object SeerrMapper {
      * longest of the downloads' own estimates. Null when nothing is downloading or nothing is known.
      */
     fun download(downloads: List<SeerrDownloadDto>, nowMillis: Long): DownloadStatus? {
-        val sized = downloads.filter { (it.size ?: 0L) > 0L && it.sizeLeft != null }
+        val sized = downloads.filter { (it.size?.toLong() ?: 0L) > 0L && it.sizeLeft != null }
         val progress = DiscoverRules.downloadProgress(
-            totalBytes = sized.sumOf { it.size ?: 0L }.toDouble(),
-            bytesLeft = sized.sumOf { it.sizeLeft ?: 0L }.toDouble(),
+            totalBytes = sized.sumOf { it.size?.toLong() ?: 0L }.toDouble(),
+            bytesLeft = sized.sumOf { it.sizeLeft?.toLong() ?: 0L }.toDouble(),
         )
         val remaining = downloads.mapNotNull {
             DiscoverRules.downloadRemainingMillis(millisOf(it.estimatedCompletionTime), it.timeLeft, nowMillis)

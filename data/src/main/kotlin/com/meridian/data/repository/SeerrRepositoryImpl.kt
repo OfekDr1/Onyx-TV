@@ -58,11 +58,11 @@ class SeerrRepositoryImpl @Inject constructor(
         val language = seerrLanguage()
         val result = when (source) {
             is DiscoverSource.Movies -> SeerrMapper.page(
-                discoverMovies(page, language, source.genreId, source.sort.wire),
+                source.genreId?.let { movieGenre(it, page, language) } ?: discoverMovies(page, language, source.sort.wire),
                 DiscoverMediaType.MOVIE,
             )
             is DiscoverSource.Shows -> SeerrMapper.page(
-                discoverTv(page, language, source.genreId, source.sort.wire),
+                source.genreId?.let { tvGenre(it, page, language) } ?: discoverTv(page, language, source.sort.wire),
                 DiscoverMediaType.TV,
             )
             is DiscoverSource.Upcoming -> SeerrMapper.page(

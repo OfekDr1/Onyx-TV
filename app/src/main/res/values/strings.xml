@@ -56,6 +56,7 @@
     <string name="request_eta_hours">%1$dh %2$dm left</string>
     <string name="request_eta_queued">Queued</string>
     <string name="request_eta_searching">Searching...</string>
+    <string name="request_eta_downloading">Downloading...</string>
     <string name="request_eta_ready">Ready ✓</string>
     <string name="request_eta_finishing">Almost ready</string>
     <string name="request_eta_hours_only">%1$dh left</string>

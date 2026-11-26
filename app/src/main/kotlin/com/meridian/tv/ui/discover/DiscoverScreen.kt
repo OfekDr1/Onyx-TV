@@ -474,7 +474,7 @@ private fun requestEtaLabel(request: MyRequest): String = when (request.state) {
     RequestProgress.PENDING -> stringResource(R.string.request_eta_queued)
     RequestProgress.SEARCHING -> stringResource(R.string.request_eta_searching)
     RequestProgress.DOWNLOADING ->
-        downloadEtaLabel(request.progress, request.remainingMillis) ?: stringResource(R.string.request_eta_queued)
+        downloadEtaLabel(request.progress, request.remainingMillis) ?: stringResource(R.string.request_eta_downloading)
 }
 
 /**
