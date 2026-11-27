@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -42,11 +43,15 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
+import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.meridian.domain.logic.DiscoverRules
@@ -54,6 +59,7 @@ import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.DownloadStatus
 import com.meridian.domain.model.MediaRequestStatus
 import com.meridian.domain.model.RequestProgress
+import com.meridian.domain.model.SeerrQualityProfile
 import com.meridian.domain.model.SeerrServer
 import com.meridian.domain.model.TvSeason
 import com.meridian.tv.R
@@ -69,6 +75,7 @@ import com.meridian.tv.ui.components.MDialog
 import com.meridian.tv.ui.components.SectionLabel
 import com.meridian.tv.ui.components.TrailerOverlayDialog
 import com.meridian.tv.ui.components.dimContent
+import com.meridian.tv.ui.components.focusBorder
 import com.meridian.tv.ui.components.initialFocus
 import com.meridian.tv.ui.components.rememberTrailerOverlay
 import com.meridian.tv.ui.theme.Palette
@@ -403,6 +410,9 @@ private fun QualityProfileDialog(
     var serverId by rememberSaveable { mutableIntStateOf(fallback.id) }
     val server = servers.firstOrNull { it.id == serverId } ?: fallback
     val gate = remember { FocusGate() }
+    val recommendedId = DiscoverRules.recommendedProfileId(server.profiles, server.activeProfileId)
+    val recommendedIndex = server.profiles.indexOfFirst { it.id == recommendedId }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (recommendedIndex - 1).coerceAtLeast(0))
     MDialog(onDismiss = onDismiss, maxWidth = 620.dp) {
         Text(stringResource(R.string.seerr_quality_title), style = Type.Headline)
         if (servers.size > 1) {
@@ -417,21 +427,72 @@ private fun QualityProfileDialog(
             Text(stringResource(R.string.seerr_quality_none), style = Type.Body, color = Palette.TextDim)
         }
         LazyColumn(
-            modifier = Modifier.heightIn(max = 360.dp),
+            state = listState,
+            modifier = Modifier.heightIn(max = 440.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(server.profiles, key = { it.id }) { profile ->
-                MButton(
-                    text = profile.name,
+                QualityProfileCard(
+                    profile = profile,
+                    tier = DiscoverRules.qualityTier(profile, server.activeProfileId),
+                    recommended = profile.id == recommendedId,
                     onClick = { onConfirm(server.id, profile.id) },
-                    style = if (profile.id == server.activeProfileId) ButtonStyle.PRIMARY else ButtonStyle.SECONDARY,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .initialFocus(enabled = profile.id == server.activeProfileId, gate = gate),
+                        .initialFocus(enabled = profile.id == recommendedId, gate = gate),
                 )
             }
         }
         MButton(text = stringResource(R.string.action_cancel), onClick = onDismiss)
+    }
+}
+
+/** A quality profile as a two-line card: its tier title in bold, then what the tier means for download time. */
+@Composable
+private fun QualityProfileCard(
+    profile: SeerrQualityProfile,
+    tier: DiscoverRules.QualityTier,
+    recommended: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val title = when (tier) {
+        DiscoverRules.QualityTier.HIGH -> stringResource(R.string.seerr_quality_high_title, profile.name)
+        DiscoverRules.QualityTier.MEDIUM -> stringResource(R.string.seerr_quality_medium_title, profile.name)
+        DiscoverRules.QualityTier.LOW -> stringResource(R.string.seerr_quality_low_title, profile.name)
+        DiscoverRules.QualityTier.CUSTOM -> profile.name
+    }
+    val subtitle = when (tier) {
+        DiscoverRules.QualityTier.HIGH -> stringResource(R.string.seerr_quality_high_subtitle)
+        DiscoverRules.QualityTier.MEDIUM -> stringResource(R.string.seerr_quality_medium_subtitle)
+        DiscoverRules.QualityTier.LOW -> stringResource(R.string.seerr_quality_low_subtitle)
+        DiscoverRules.QualityTier.CUSTOM -> stringResource(R.string.seerr_quality_custom_subtitle)
+    }
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = ClickableSurfaceDefaults.shape(CardShape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (recommended) Palette.Accent else Palette.SurfaceHigh,
+            contentColor = if (recommended) Palette.OnAccent else Palette.Text,
+            focusedContainerColor = Palette.Focus,
+            focusedContentColor = Palette.OnFocus,
+            pressedContainerColor = Palette.Focus,
+            pressedContentColor = Palette.OnFocus,
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f, pressedScale = 1.03f),
+        border = ClickableSurfaceDefaults.border(
+            focusedBorder = focusBorder(CardShape),
+            pressedBorder = focusBorder(CardShape),
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(title, style = Type.Title.copy(fontWeight = FontWeight.Bold))
+            Text(subtitle, style = Type.Label.copy(fontStyle = FontStyle.Italic))
+        }
     }
 }
 

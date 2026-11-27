@@ -94,6 +94,13 @@
     <string name="seerr_quality_title">בחר פרופיל הורדה</string>
     <string name="seerr_quality_server">שרת</string>
     <string name="seerr_quality_none">לשרת זה אין פרופילי הורדה.</string>
+    <string name="seerr_quality_high_title">פרופיל גבוה (%1$s)</string>
+    <string name="seerr_quality_high_subtitle">פרופיל להורדת קבצים באיכות גבוהה • הורדה עלולה לקחת זמן</string>
+    <string name="seerr_quality_medium_title">פרופיל בינוני (מומלץ) (%1$s)</string>
+    <string name="seerr_quality_medium_subtitle">פרופיל להורדה באיכות סטנדרטית עד גבוהה • זמן הורדה ממוצע 10-15 דקות</string>
+    <string name="seerr_quality_low_title">פרופיל נמוך (%1$s)</string>
+    <string name="seerr_quality_low_subtitle">איכויות נמוכות עד בינוניות • כ-5-10 דקות הורדה</string>
+    <string name="seerr_quality_custom_subtitle">פרופיל איכות מותאם אישית</string>
     <string name="seerr_cancel_request">ביטול בקשה</string>
     <string name="seerr_cancel_title">לבטל את הבקשה?</string>
     <string name="seerr_cancel_keep">השאר</string>

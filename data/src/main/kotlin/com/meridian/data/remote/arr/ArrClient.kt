@@ -4,6 +4,7 @@ import android.util.Log
 import com.meridian.data.common.AppException
 import com.meridian.data.common.httpError
 import com.meridian.data.remote.seerr.SeerrApiFactory
+import com.meridian.domain.model.SeerrQualityProfile
 import com.meridian.domain.model.SeerrSettings
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -27,6 +28,14 @@ class ArrClient @Inject constructor(
             val baseUrl = ArrUrls.resolve(server.hostname, port, server.useSsl, server.baseUrl, settings.serverUrl)
                 ?: return@mapNotNull null
             ArrConnection(server.id, baseUrl, apiKey)
+        }
+    }
+
+    /** Every quality profile of one Radarr or Sonarr server, read from the server itself. Empty when the server is not reachable. */
+    suspend fun qualityProfiles(settings: SeerrSettings, isMovie: Boolean, serverId: Int): List<SeerrQualityProfile> {
+        val connection = connections(settings, isMovie).firstOrNull { it.id == serverId } ?: return emptyList()
+        return api.qualityProfiles("${connection.baseUrl}/api/v3/qualityprofile", connection.apiKey).mapNotNull { profile ->
+            SeerrQualityProfile(profile.id ?: return@mapNotNull null, profile.name.orEmpty())
         }
     }
 

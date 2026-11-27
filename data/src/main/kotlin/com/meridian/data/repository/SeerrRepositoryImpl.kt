@@ -161,6 +161,7 @@ class SeerrRepositoryImpl @Inject constructor(
 
     override suspend fun requestServers(type: DiscoverMediaType): Outcome<List<SeerrServer>> = call {
         val isMovie = type == DiscoverMediaType.MOVIE
+        val stored = storedSettings()
         val servers = if (isMovie) radarrServers() else sonarrServers()
         coroutineScope {
             servers.map { summary ->
@@ -170,14 +171,21 @@ class SeerrRepositoryImpl @Inject constructor(
                         if (isMovie) radarrServer(summary.id) else sonarrServer(summary.id)
                     }.getOrNull()
                     val server = SeerrMapper.server(detail ?: summary)
-                    if (server.profiles.isNotEmpty()) {
-                        server
+                    if (server.profiles.size > 1) {
+                        server.withoutCatchAll()
                     } else {
-                        // Without profiles, the settings endpoint still gives the active profile and folder.
+                        // Seerr gave at most one profile. The settings endpoint still gives the active profile and folder.
                         val settings = runCatching {
                             (if (isMovie) radarrSettings() else sonarrSettings()).firstOrNull { it.id == summary.id }
                         }.getOrNull()
-                        server.withSettings(settings?.let(SeerrMapper::server))
+                        val withSettings = server.withSettings(settings?.let(SeerrMapper::server))
+                        if (withSettings.profiles.size > 1) {
+                            withSettings.withoutCatchAll()
+                        } else {
+                            // The Radarr or Sonarr server itself lists every profile, which Seerr may have left out.
+                            val arrProfiles = runCatching { arr.qualityProfiles(stored, isMovie, summary.id) }.getOrDefault(emptyList())
+                            withSettings.copy(profiles = arrProfiles.ifEmpty { withSettings.profiles }).withoutCatchAll()
+                        }
                     }
                 }
             }.awaitAll()
@@ -196,6 +204,12 @@ class SeerrRepositoryImpl @Inject constructor(
             profiles = offered,
             rootFolders = rootFolders.ifEmpty { settings.rootFolders },
         )
+    }
+
+    /** With several profiles, Radarr's or Sonarr's catch-all "Any" profile is left out, so only the configured ones show. */
+    private fun SeerrServer.withoutCatchAll(): SeerrServer {
+        if (profiles.size <= 1) return this
+        return copy(profiles = profiles.filterNot { it.name.equals(CATCH_ALL_PROFILE, ignoreCase = true) }.ifEmpty { profiles })
     }
 
     override suspend fun users(): Outcome<List<SeerrUser>> = call {
@@ -275,6 +289,7 @@ class SeerrRepositoryImpl @Inject constructor(
 
 private const val HTTP_NOT_FOUND = 404
 private const val HTTP_CONFLICT = 409
+private const val CATCH_ALL_PROFILE = "Any"
 
 /**
  * A delete that did not fail the flow: 404 means the item is already gone, and 409 means Seerr has

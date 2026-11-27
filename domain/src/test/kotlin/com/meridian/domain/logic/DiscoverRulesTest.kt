@@ -4,6 +4,7 @@ import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.MediaRequestStatus
 import com.meridian.domain.model.RequestProgress
+import com.meridian.domain.model.SeerrQualityProfile
 import com.meridian.domain.model.TitleRef
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -154,5 +155,36 @@ class DiscoverRulesTest {
         assertTrue(DiscoverRules.needsLiveQueue(hasSeerrDownloads = false, hasActiveRequest = true, mediaStatus = 4))
         assertFalse(DiscoverRules.needsLiveQueue(hasSeerrDownloads = true, hasActiveRequest = true, mediaStatus = 3))
         assertFalse(DiscoverRules.needsLiveQueue(hasSeerrDownloads = false, hasActiveRequest = false, mediaStatus = 5))
+    }
+
+    @Test
+    fun qualityProfilesAreTieredByName() {
+        fun tier(name: String, id: Int = 1, active: Int? = null) =
+            DiscoverRules.qualityTier(SeerrQualityProfile(id, name), active)
+
+        assertEquals(DiscoverRules.QualityTier.HIGH, tier("Ultra-HD 4K"))
+        assertEquals(DiscoverRules.QualityTier.HIGH, tier("Remux"))
+        assertEquals(DiscoverRules.QualityTier.MEDIUM, tier("HD-1080p"))
+        assertEquals(DiscoverRules.QualityTier.MEDIUM, tier("Standard"))
+        assertEquals(DiscoverRules.QualityTier.LOW, tier("SD - 480p"))
+        assertEquals(DiscoverRules.QualityTier.LOW, tier("Fast 720"))
+        assertEquals(DiscoverRules.QualityTier.CUSTOM, tier("My Anime"))
+        assertEquals(DiscoverRules.QualityTier.MEDIUM, tier("My Anime", id = 7, active = 7))
+        assertEquals(DiscoverRules.QualityTier.LOW, tier("Low", id = 7, active = 7))
+    }
+
+    @Test
+    fun recommendedProfilePrefersActiveMediumProfile() {
+        val profiles = listOf(
+            SeerrQualityProfile(1, "Remux"),
+            SeerrQualityProfile(2, "HD-1080p"),
+            SeerrQualityProfile(3, "Standard"),
+        )
+
+        assertEquals(3, DiscoverRules.recommendedProfileId(profiles, activeProfileId = 3))
+        assertEquals(2, DiscoverRules.recommendedProfileId(profiles, activeProfileId = 1))
+        assertEquals(2, DiscoverRules.recommendedProfileId(profiles, activeProfileId = null))
+        assertEquals(1, DiscoverRules.recommendedProfileId(listOf(SeerrQualityProfile(1, "Remux")), activeProfileId = 1))
+        assertNull(DiscoverRules.recommendedProfileId(emptyList(), activeProfileId = null))
     }
 }

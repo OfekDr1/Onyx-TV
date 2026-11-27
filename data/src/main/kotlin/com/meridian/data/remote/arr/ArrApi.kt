@@ -19,6 +19,9 @@ interface ArrApi {
     @GET
     suspend fun queue(@Url url: String, @Header(API_KEY_HEADER) apiKey: String): Response<ArrQueuePageDto>
 
+    @GET
+    suspend fun qualityProfiles(@Url url: String, @Header(API_KEY_HEADER) apiKey: String): List<ArrQualityProfileDto>
+
     @DELETE
     suspend fun delete(@Url url: String, @Header(API_KEY_HEADER) apiKey: String): Response<Void>
 }
@@ -30,6 +33,13 @@ private const val API_KEY_HEADER = "X-Api-Key"
 data class ArrTitleDto(
     @SerialName("id") val id: Int? = null,
     @SerialName("tmdbId") val tmdbId: Int? = null,
+)
+
+/** A quality profile as Radarr or Sonarr lists it. Only its id and name are read. */
+@Serializable
+data class ArrQualityProfileDto(
+    @SerialName("id") val id: Int? = null,
+    @SerialName("name") val name: String? = null,
 )
 
 /** One page of a download queue. Only its records are read. */

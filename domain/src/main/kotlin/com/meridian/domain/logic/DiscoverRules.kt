@@ -3,6 +3,7 @@ package com.meridian.domain.logic
 import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.MediaRequestStatus
 import com.meridian.domain.model.RequestProgress
+import com.meridian.domain.model.SeerrQualityProfile
 import com.meridian.domain.model.TitleRef
 
 object DiscoverRules {
@@ -119,5 +120,38 @@ object DiscoverRules {
             }
         }
         return result
+    }
+
+    /** How a Radarr or Sonarr quality profile is offered, judged from its name. */
+    enum class QualityTier { HIGH, MEDIUM, LOW, CUSTOM }
+
+    private val highKeywords = listOf("high", "ultra", "4k", "2160", "remux", "גבוה")
+    private val mediumKeywords = listOf("try", "medium", "mid", "standard", "1080", "בינוני")
+    private val lowKeywords = listOf("low", "720", "480", "sd", "fast", "נמוך")
+
+    /**
+     * Classifies a profile by its name, ignoring case. High and low names win over medium ones. The
+     * active profile counts as medium only when its name matches none of the tiers.
+     */
+    fun qualityTier(profile: SeerrQualityProfile, activeProfileId: Int?): QualityTier {
+        val name = profile.name.lowercase()
+        fun has(keywords: List<String>) = keywords.any { name.contains(it) }
+        return when {
+            has(highKeywords) -> QualityTier.HIGH
+            has(lowKeywords) -> QualityTier.LOW
+            has(mediumKeywords) -> QualityTier.MEDIUM
+            profile.id == activeProfileId -> QualityTier.MEDIUM
+            else -> QualityTier.CUSTOM
+        }
+    }
+
+    /** The profile focused when the picker opens: the active one if it is medium, else the first medium one, else the active one. */
+    fun recommendedProfileId(profiles: List<SeerrQualityProfile>, activeProfileId: Int?): Int? {
+        val medium = profiles.filter { qualityTier(it, activeProfileId) == QualityTier.MEDIUM }
+        val chosen = medium.firstOrNull { it.id == activeProfileId }
+            ?: medium.firstOrNull()
+            ?: profiles.firstOrNull { it.id == activeProfileId }
+            ?: profiles.firstOrNull()
+        return chosen?.id
     }
 }
