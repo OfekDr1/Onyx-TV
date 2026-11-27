@@ -23,13 +23,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,6 +43,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -63,12 +72,14 @@ import com.meridian.domain.model.SeerrQualityProfile
 import com.meridian.domain.model.SeerrServer
 import com.meridian.domain.model.TvSeason
 import com.meridian.tv.R
+import com.meridian.tv.ui.components.Badge
 import com.meridian.tv.ui.components.ButtonStyle
 import com.meridian.tv.ui.components.CardShape
 import com.meridian.tv.ui.components.EmptyState
 import com.meridian.tv.ui.components.FocusCard
 import com.meridian.tv.ui.components.FocusGate
 import com.meridian.tv.ui.components.LoadingBox
+import com.meridian.tv.ui.components.creditRows
 import com.meridian.tv.ui.components.MButton
 import com.meridian.tv.ui.components.MChip
 import com.meridian.tv.ui.components.MDialog
@@ -78,23 +89,48 @@ import com.meridian.tv.ui.components.dimContent
 import com.meridian.tv.ui.components.focusBorder
 import com.meridian.tv.ui.components.initialFocus
 import com.meridian.tv.ui.components.rememberTrailerOverlay
+import com.meridian.tv.ui.theme.Dimens
 import com.meridian.tv.ui.theme.Palette
 import com.meridian.tv.ui.theme.Type
 import com.meridian.tv.ui.util.errorText
 import com.meridian.tv.ui.util.sizeText
+import java.time.LocalDate
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private const val PROGRESS_REFRESH_MILLIS = 10_000L
 
-/** A Seerr title: artwork, facts, availability and, for movies, a request button. */
+/**
+ * A Seerr title: artwork, facts, availability, a request button for movies, and once it is in the library a Watch Now
+ * button that opens it in Jellyfin. Its cast and similar titles follow the actions.
+ */
 @Composable
-fun SeerrDetailScreen(onBack: () -> Unit, viewModel: SeerrDetailViewModel = hiltViewModel()) {
+fun SeerrDetailScreen(
+    onBack: () -> Unit,
+    onWatch: (isMovie: Boolean, itemId: String) -> Unit,
+    onSearchLibrary: () -> Unit,
+    onOpenTitle: (DiscoverMediaType, Int) -> Unit,
+    viewModel: SeerrDetailViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val item = state.item
     val trailerOverlay = rememberTrailerOverlay()
+    val today = remember { LocalDate.now() }
+    val watchable = item != null && DiscoverRules.isWatchable(item.requestProgress, item.jellyfinItemId)
+    val notice = item?.let { DiscoverRules.releaseNotice(it.mediaType, it.releaseDate, watchable, today) }
+    val watchNow: (isMovie: Boolean) -> Unit = { isMovie ->
+        scope.launch {
+            val id = viewModel.watchItemId()
+            if (id != null) onWatch(isMovie, id) else onSearchLibrary()
+        }
+    }
     val inProgress = DiscoverRules.isInProgress(item?.requestProgress)
+    val canSync = item != null && DiscoverRules.canSyncLibrary(item.status, item.requestIds, item.requestProgress)
+    val listState = rememberLazyListState()
+    val scrollToTop: () -> Unit = { scope.launch { listState.animateScrollToItem(0) } }
     LaunchedEffect(inProgress) {
         while (inProgress) {
             delay(PROGRESS_REFRESH_MILLIS)
@@ -112,92 +148,132 @@ fun SeerrDetailScreen(onBack: () -> Unit, viewModel: SeerrDetailViewModel = hilt
                         modifier = Modifier.fillMaxSize().alpha(0.35f),
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 56.dp, vertical = 40.dp),
-                    horizontalArrangement = Arrangement.spacedBy(36.dp),
-                    verticalAlignment = Alignment.Bottom,
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 56.dp, top = 16.dp, end = 56.dp, bottom = Dimens.SafeVertical),
+                    verticalArrangement = Arrangement.spacedBy(40.dp),
                 ) {
-                    item.posterUrl?.let {
-                        AsyncImage(
-                            model = it,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(200.dp, 300.dp).clip(RoundedCornerShape(14.dp)),
-                        )
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(item.title, style = Type.Display, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            item.year?.let { Text(it.toString(), style = Type.Caption, color = dimContent()) }
-                            item.rating?.let { Text(stringResource(R.string.seerr_rating, it), style = Type.Caption, color = dimContent()) }
-                            StatusPill(item.status)
-                        }
-                        item.overview?.let {
-                            Text(
-                                it,
-                                style = Type.Body,
-                                color = Palette.TextDim,
-                                maxLines = 6,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.fillMaxWidth(0.85f),
-                            )
-                        }
-                        item.requestProgress?.takeIf(DiscoverRules::isInProgress)?.let { progress ->
-                            DownloadProgressCard(progress, item.download)
-                        }
-                        if (item.mediaType == DiscoverMediaType.MOVIE) {
-                            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                if (item.status == MediaRequestStatus.NONE) {
-                                    MButton(
-                                        text = stringResource(R.string.seerr_request_movie),
-                                        icon = Icons.Rounded.Add,
-                                        style = ButtonStyle.PRIMARY,
-                                        onClick = viewModel::requestMovie,
-                                        modifier = Modifier.initialFocus(),
-                                        enabled = !state.requesting && !state.loadingServers,
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(36.dp),
+                        ) {
+                            item.posterUrl?.let {
+                                AsyncImage(
+                                    model = it,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(200.dp, 300.dp).clip(RoundedCornerShape(14.dp)),
+                                )
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(item.title, style = Type.Display, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    item.year?.let { Text(it.toString(), style = Type.Caption, color = dimContent()) }
+                                    item.rating?.let { Text(stringResource(R.string.seerr_rating, it), style = Type.Caption, color = dimContent()) }
+                                    if (watchable) AvailableToWatchPill() else StatusPill(item.status)
+                                }
+                                item.overview?.let {
+                                    Text(
+                                        it,
+                                        style = Type.Body,
+                                        color = Palette.TextDim,
+                                        maxLines = 6,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth(0.85f),
                                     )
                                 }
-                                item.trailerUrl?.let { url ->
+                                notice?.let { ReleaseNoticeBanner(it) }
+                                if (!watchable) {
+                                    item.requestProgress?.takeIf(DiscoverRules::isInProgress)?.let { progress ->
+                                        DownloadProgressCard(progress, item.download)
+                                    }
+                                }
+                                if (item.mediaType == DiscoverMediaType.MOVIE) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        modifier = Modifier.onPreviewKeyEvent { event ->
+                                            if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) scrollToTop()
+                                            false
+                                        },
+                                    ) {
+                                        if (watchable) {
+                                            WatchNowButton(onClick = { watchNow(true) })
+                                        } else if (item.status == MediaRequestStatus.NONE) {
+                                            MButton(
+                                                text = stringResource(R.string.seerr_request_movie),
+                                                icon = Icons.Rounded.Add,
+                                                style = ButtonStyle.PRIMARY,
+                                                onClick = viewModel::requestMovie,
+                                                modifier = Modifier.initialFocus(),
+                                                enabled = !state.requesting && !state.loadingServers,
+                                            )
+                                        }
+                                        item.trailerUrl?.let { url ->
+                                            MButton(
+                                                text = stringResource(R.string.action_watch_trailer),
+                                                icon = Icons.Rounded.Movie,
+                                                onClick = { trailerOverlay.play(context, url) },
+                                                modifier = Modifier.focusRequester(trailerOverlay.buttonFocus),
+                                            )
+                                        }
+                                        if (canSync) SyncLibraryButton(state, viewModel::syncLibrary)
+                                    }
+                                } else {
+                                    if (watchable || canSync) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            modifier = Modifier.onPreviewKeyEvent { event ->
+                                                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) scrollToTop()
+                                                false
+                                            },
+                                        ) {
+                                            if (watchable) WatchNowButton(onClick = { watchNow(false) })
+                                            if (canSync) SyncLibraryButton(state, viewModel::syncLibrary)
+                                        }
+                                    }
+                                    SeasonSelector(
+                                        seasons = item.seasons,
+                                        selected = state.selectedSeasons,
+                                        requesting = state.requesting || state.loadingServers,
+                                        trailerUrl = item.trailerUrl,
+                                        trailerFocus = trailerOverlay.buttonFocus,
+                                        onToggle = viewModel::toggleSeason,
+                                        onRequest = viewModel::requestSelectedSeasons,
+                                        onTrailer = { trailerOverlay.play(context, it) },
+                                        focusFirstOpen = !watchable,
+                                        modifier = Modifier.onPreviewKeyEvent { event ->
+                                            if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) scrollToTop()
+                                            false
+                                        },
+                                    )
+                                }
+                                if (DiscoverRules.canRemoveTitle(item.requestIds, item.mediaId, item.status)) {
                                     MButton(
-                                        text = stringResource(R.string.action_watch_trailer),
-                                        icon = Icons.Rounded.Movie,
-                                        onClick = { trailerOverlay.play(context, url) },
-                                        modifier = Modifier.focusRequester(trailerOverlay.buttonFocus),
+                                        text = stringResource(
+                                            if (item.requestIds.isNotEmpty()) R.string.seerr_cancel_request else R.string.seerr_delete_media,
+                                        ),
+                                        style = ButtonStyle.DANGER,
+                                        onClick = viewModel::askCancelRequest,
+                                        enabled = !state.cancelling,
+                                    )
+                                }
+                                if (state.requested) {
+                                    Text(stringResource(R.string.seerr_request_sent), style = Type.Caption, color = Palette.Success)
+                                }
+                                state.requestError?.let {
+                                    Text(
+                                        stringResource(R.string.seerr_request_failed, context.errorText(it)),
+                                        style = Type.Caption,
+                                        color = Palette.Live,
                                     )
                                 }
                             }
-                        } else {
-                            SeasonSelector(
-                                seasons = item.seasons,
-                                selected = state.selectedSeasons,
-                                requesting = state.requesting || state.loadingServers,
-                                trailerUrl = item.trailerUrl,
-                                trailerFocus = trailerOverlay.buttonFocus,
-                                onToggle = viewModel::toggleSeason,
-                                onRequest = viewModel::requestSelectedSeasons,
-                                onTrailer = { trailerOverlay.play(context, it) },
-                            )
                         }
-                        if (DiscoverRules.canRemoveTitle(item.requestIds, item.mediaId, item.status)) {
-                            MButton(
-                                text = stringResource(
-                                    if (item.requestIds.isNotEmpty()) R.string.seerr_cancel_request else R.string.seerr_delete_media,
-                                ),
-                                style = ButtonStyle.DANGER,
-                                onClick = viewModel::askCancelRequest,
-                                enabled = !state.cancelling,
-                            )
-                        }
-                        if (state.requested) {
-                            Text(stringResource(R.string.seerr_request_sent), style = Type.Caption, color = Palette.Success)
-                        }
-                        state.requestError?.let {
-                            Text(
-                                stringResource(R.string.seerr_request_failed, context.errorText(it)),
-                                style = Type.Caption,
-                                color = Palette.Live,
-                            )
-                        }
+                    }
+                    creditRows(item.cast, state.similar) { title ->
+                        title.id.toIntOrNull()?.let { onOpenTitle(if (title.isMovie) DiscoverMediaType.MOVIE else DiscoverMediaType.TV, it) }
                     }
                 }
             }
@@ -295,6 +371,73 @@ private fun DownloadProgressCard(progress: RequestProgress, download: DownloadSt
     }
 }
 
+/** The green pill shown once the title can be watched in Jellyfin. */
+@Composable
+private fun AvailableToWatchPill() {
+    Badge(stringResource(R.string.seerr_available_to_watch), Palette.Success)
+}
+
+/**
+ * Asks Jellyfin to rescan its libraries now. While the request runs, and until the library link is checked
+ * again, the button reads as syncing; a confirmation or a failure shows beside it.
+ */
+@Composable
+private fun SyncLibraryButton(state: SeerrDetailUiState, onClick: () -> Unit) {
+    val context = LocalContext.current
+    MButton(
+        text = stringResource(if (state.syncingLibrary) R.string.seerr_syncing else R.string.seerr_sync_library),
+        icon = Icons.Rounded.Refresh,
+        onClick = onClick,
+        enabled = !state.syncingLibrary,
+    )
+    if (state.librarySyncStarted) {
+        Text(stringResource(R.string.seerr_library_sync_started), style = Type.Caption, color = Palette.Success)
+    }
+    state.librarySyncError?.let {
+        Text(stringResource(R.string.sync_failed, context.errorText(it)), style = Type.Caption, color = Palette.Live)
+    }
+}
+
+/** The primary button that opens the title in Jellyfin. It takes focus when it first appears. */
+@Composable
+private fun WatchNowButton(onClick: () -> Unit) {
+    MButton(
+        text = stringResource(R.string.action_watch_now),
+        icon = Icons.Rounded.PlayArrow,
+        style = ButtonStyle.PRIMARY,
+        onClick = onClick,
+        modifier = Modifier.initialFocus(),
+    )
+}
+
+/** A prominent note on a title that is not out online yet, or only just left the cinemas. */
+@Composable
+private fun ReleaseNoticeBanner(notice: DiscoverRules.ReleaseNotice) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier
+            .fillMaxWidth(0.85f)
+            .clip(shape)
+            .background(Palette.SurfaceHigh)
+            .border(2.dp, Palette.Accent, shape)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(Icons.Rounded.Info, contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(28.dp))
+        Text(
+            stringResource(
+                when (notice) {
+                    DiscoverRules.ReleaseNotice.UPCOMING -> R.string.seerr_notice_upcoming
+                    DiscoverRules.ReleaseNotice.RECENT_THEATRICAL -> R.string.seerr_notice_recent_theatrical
+                },
+            ),
+            style = Type.Body,
+            color = Palette.Text,
+        )
+    }
+}
+
 /** A show's regular seasons as a D-pad row, with the button that requests the picked ones. */
 @Composable
 private fun SeasonSelector(
@@ -306,10 +449,12 @@ private fun SeasonSelector(
     onToggle: (Int) -> Unit,
     onRequest: () -> Unit,
     onTrailer: (String) -> Unit,
+    focusFirstOpen: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val gate = remember { FocusGate() }
     val firstOpen = seasons.indexOfFirst { DiscoverRules.isSeasonRequestable(it.status) }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionLabel(stringResource(R.string.seerr_seasons))
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -320,7 +465,7 @@ private fun SeasonSelector(
                     season = season,
                     selected = season.seasonNumber in selected,
                     onClick = { onToggle(season.seasonNumber) },
-                    modifier = Modifier.initialFocus(enabled = index == firstOpen, gate = gate),
+                    modifier = Modifier.initialFocus(enabled = focusFirstOpen && index == firstOpen, gate = gate),
                 )
             }
         }

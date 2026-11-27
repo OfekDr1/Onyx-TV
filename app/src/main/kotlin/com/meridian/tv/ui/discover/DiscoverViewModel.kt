@@ -17,6 +17,7 @@ import com.meridian.domain.model.RequestProgress
 import com.meridian.domain.model.SeerrGenre
 import com.meridian.domain.model.SeerrRequestOptions
 import com.meridian.domain.model.SeerrServer
+import com.meridian.domain.model.SimilarItem
 import com.meridian.domain.model.errorOrNull
 import com.meridian.domain.model.getOrNull
 import com.meridian.domain.usecase.DiscoverCatalogUseCase
@@ -25,6 +26,7 @@ import com.meridian.domain.usecase.RecommendedForYouUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -339,6 +341,11 @@ data class SeerrDetailUiState(
     val confirmingSeasons: Boolean = false,
     val confirmingCancel: Boolean = false,
     val cancelling: Boolean = false,
+    /** Titles similar to this one, as Seerr recommends them. */
+    val similar: List<SimilarItem> = emptyList(),
+    val syncingLibrary: Boolean = false,
+    val librarySyncStarted: Boolean = false,
+    val librarySyncError: AppError? = null,
 )
 
 @HiltViewModel
@@ -352,13 +359,36 @@ class SeerrDetailViewModel @Inject constructor(
     private val _state = MutableStateFlow(SeerrDetailUiState())
     val state: StateFlow<SeerrDetailUiState> = _state.asStateFlow()
 
+    /** Set once a finished download has asked Jellyfin to rescan, so it happens once per screen. */
+    private var downloadSyncStarted = false
+
     init {
         viewModelScope.launch {
             when (val result = catalog.details(type, tmdbId)) {
-                is Outcome.Ok -> _state.update { it.copy(loading = false, item = result.value) }
+                is Outcome.Ok -> {
+                    _state.update { it.copy(loading = false, item = result.value) }
+                    if (result.value.requestProgress == RequestProgress.AVAILABLE && result.value.jellyfinItemId == null) {
+                        syncAfterDownload()
+                    }
+                }
                 is Outcome.Err -> _state.update { it.copy(loading = false, error = result.error) }
             }
         }
+        viewModelScope.launch {
+            val similar = catalog.similar(type, tmdbId).getOrNull().orEmpty()
+            _state.update { it.copy(similar = similar) }
+        }
+    }
+
+    /**
+     * The Jellyfin item that Watch Now opens. When the title is not in the library yet, the server is asked to scan
+     * and the library is searched once more. Null while Jellyfin still lacks the title.
+     */
+    suspend fun watchItemId(): String? {
+        _state.value.item?.jellyfinItemId?.let { return it }
+        val found = catalog.findInLibraryAfterScan(type, tmdbId) ?: return null
+        _state.update { state -> state.copy(item = state.item?.copy(jellyfinItemId = found)) }
+        return found
     }
 
     /** Only movies can be requested here; shows request the seasons picked in the selector. */
@@ -484,6 +514,7 @@ class SeerrDetailViewModel @Inject constructor(
             } else {
                 null
             }
+            if (fromArr && arrError == null) launch { catalog.refreshLibrary() }
             val error = arrError ?: requestError
             _state.update { state ->
                 state.copy(
@@ -500,10 +531,12 @@ class SeerrDetailViewModel @Inject constructor(
 
     /**
      * Reloads the progress of a title that is queued, searched for or downloading, so its bar and time
-     * left stay live. The rest of the title keeps its local state.
+     * left stay live. The rest of the title keeps its local state. A download that just completed asks
+     * Jellyfin to rescan.
      */
     fun refreshProgress() {
-        if (!DiscoverRules.isInProgress(_state.value.item?.requestProgress)) return
+        val before = _state.value.item?.requestProgress
+        if (!DiscoverRules.isInProgress(before)) return
         viewModelScope.launch {
             val refreshed = catalog.details(type, tmdbId).getOrNull() ?: return@launch
             _state.update { state ->
@@ -513,14 +546,56 @@ class SeerrDetailViewModel @Inject constructor(
                         downloads = refreshed.downloads,
                         download = refreshed.download,
                         requestProgress = refreshed.requestProgress,
+                        jellyfinItemId = refreshed.jellyfinItemId ?: state.item.jellyfinItemId,
                     ),
                 )
             }
+            if (DiscoverRules.downloadCompleted(before, refreshed.requestProgress)) syncAfterDownload()
+        }
+    }
+
+    /** Asks Jellyfin to rescan now, shows the state, and re-checks the library link after a short wait. */
+    fun syncLibrary() {
+        if (_state.value.syncingLibrary) return
+        _state.update { it.copy(syncingLibrary = true, librarySyncStarted = false, librarySyncError = null) }
+        viewModelScope.launch {
+            when (val result = catalog.refreshLibrary()) {
+                is Outcome.Ok -> _state.update { it.copy(librarySyncStarted = true) }
+                is Outcome.Err -> {
+                    _state.update { it.copy(syncingLibrary = false, librarySyncError = result.error) }
+                    return@launch
+                }
+            }
+            delay(LIBRARY_RECHECK_MILLIS)
+            reloadLibraryLink()
+            _state.update { it.copy(syncingLibrary = false) }
+        }
+    }
+
+    /** Asks Jellyfin to rescan once, then re-checks the library link after it has indexed the new file and subtitles. */
+    private fun syncAfterDownload() {
+        if (downloadSyncStarted) return
+        downloadSyncStarted = true
+        viewModelScope.launch {
+            catalog.refreshLibrary()
+            delay(DOWNLOAD_INDEX_MILLIS)
+            reloadLibraryLink()
+        }
+    }
+
+    private suspend fun reloadLibraryLink() {
+        val refreshed = catalog.details(type, tmdbId).getOrNull() ?: return
+        _state.update { state ->
+            state.copy(item = state.item?.copy(jellyfinItemId = refreshed.jellyfinItemId ?: state.item.jellyfinItemId))
         }
     }
 
     companion object {
         const val ARG_MEDIA_TYPE = "mediaType"
         const val ARG_TMDB_ID = "tmdbId"
+        /** How long Jellyfin gets to index a finished download and its subtitles before the title is read again. */
+        const val DOWNLOAD_INDEX_MILLIS = 60_000L
+        /** How long after a manual sync the library link is checked again. */
+        const val LIBRARY_RECHECK_MILLIS = 10_000L
     }
 }

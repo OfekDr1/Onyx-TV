@@ -60,6 +60,16 @@ interface JellyfinApi {
         @Path("itemId") itemId: String,
     ): List<BaseItemDto>
 
+    @GET("Users/{userId}/Items/{itemId}/Similar")
+    suspend fun similar(
+        @Path("userId") userId: String,
+        @Path("itemId") itemId: String,
+        @QueryMap params: Map<String, String>,
+    ): ItemsResponseDto
+
+    @POST("Library/Refresh")
+    suspend fun refreshLibrary(): Response<Unit>
+
     @POST("Items/{itemId}/PlaybackInfo")
     suspend fun playbackInfo(
         @Path("itemId") itemId: String,

@@ -28,11 +28,23 @@ interface ArrApi {
 
 private const val API_KEY_HEADER = "X-Api-Key"
 
-/** A movie or series as Radarr or Sonarr lists it. [id] is the server's own id; [tmdbId] identifies the title. */
+/**
+ * A movie or series as Radarr or Sonarr lists it. [id] is the server's own id; [tmdbId] identifies the title.
+ * A movie's files show in [hasFile] and [sizeOnDisk]; a series' in its [statistics].
+ */
 @Serializable
 data class ArrTitleDto(
     @SerialName("id") val id: Int? = null,
     @SerialName("tmdbId") val tmdbId: Int? = null,
+    @SerialName("hasFile") val hasFile: Boolean? = null,
+    @SerialName("sizeOnDisk") val sizeOnDisk: Long? = null,
+    @SerialName("statistics") val statistics: ArrStatisticsDto? = null,
+)
+
+/** A series' file counts. [episodeFileCount] is the number of episodes that have a file. */
+@Serializable
+data class ArrStatisticsDto(
+    @SerialName("episodeFileCount") val episodeFileCount: Int? = null,
 )
 
 /** A quality profile as Radarr or Sonarr lists it. Only its id and name are read. */

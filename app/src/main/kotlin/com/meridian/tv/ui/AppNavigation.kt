@@ -24,6 +24,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.meridian.domain.model.PlaybackRequest
+import com.meridian.domain.model.SimilarItem
 import com.meridian.domain.usecase.LastChannelStartUseCase
 import com.meridian.tv.player.PlayerScreen
 import com.meridian.tv.ui.home.HomeActions
@@ -84,6 +85,11 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
 
     var requestedSection by rememberSaveable { mutableStateOf<Section?>(null) }
 
+    // Similar titles open as a new page each time, so the back stack keeps the path the viewer took.
+    val openSimilar: (SimilarItem) -> Unit = { item ->
+        navController.navigate(if (item.isMovie) Routes.movie(item.id) else Routes.series(item.id))
+    }
+
     Box(Modifier.fillMaxSize().background(Palette.Background)) {
         NavHost(
             navController = navController,
@@ -94,8 +100,8 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
             popExitTransition = { fadeOut(tween(180)) },
         ) {
             composable(Routes.HOME) { HomeShell(actions, requestedSection, onSectionShown = { requestedSection = null }) }
-            composable(Routes.MOVIE) { MovieDetailScreen(onPlay = actions.play, onBack = back) }
-            composable(Routes.SERIES) { SeriesDetailScreen(onPlay = actions.play, onBack = back) }
+            composable(Routes.MOVIE) { MovieDetailScreen(onPlay = actions.play, onBack = back, onOpenSimilar = openSimilar) }
+            composable(Routes.SERIES) { SeriesDetailScreen(onPlay = actions.play, onBack = back, onOpenSimilar = openSimilar) }
             composable(
                 route = Routes.SOURCE_EDITOR,
                 arguments = listOf(
@@ -112,7 +118,17 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                     navArgument(SeerrDetailViewModel.ARG_MEDIA_TYPE) { type = NavType.StringType },
                     navArgument(SeerrDetailViewModel.ARG_TMDB_ID) { type = NavType.StringType },
                 ),
-            ) { SeerrDetailScreen(onBack = back) }
+            ) {
+                SeerrDetailScreen(
+                    onBack = back,
+                    onWatch = { isMovie, itemId -> if (isMovie) actions.openMovie(itemId) else actions.openSeries(itemId) },
+                    onSearchLibrary = {
+                        requestedSection = Section.SEARCH
+                        back()
+                    },
+                    onOpenTitle = { type, tmdbId -> navController.navigate(Routes.seerrDetail(type, tmdbId)) },
+                )
+            }
             composable(Routes.PLAYER) {
                 PlayerScreen(
                     onExit = back,

@@ -2,6 +2,7 @@ package com.meridian.data.remote.seerr
 
 import com.meridian.domain.logic.DiscoverRules
 import com.meridian.domain.model.ActiveDownload
+import com.meridian.domain.model.CastMember
 import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.DiscoverPage
@@ -20,6 +21,8 @@ import java.time.ZoneOffset
 object SeerrMapper {
     private const val POSTER_BASE = "https://image.tmdb.org/t/p/w500"
     private const val BACKDROP_BASE = "https://image.tmdb.org/t/p/w780"
+    private const val PROFILE_BASE = "https://image.tmdb.org/t/p/w185"
+    private const val CAST_LIMIT = 15
 
     /** Returns null for anything that is not a movie or show, such as a person in a search. */
     fun item(dto: SeerrMediaDto, fallbackType: DiscoverMediaType? = null, nowMillis: Long = System.currentTimeMillis()): DiscoverItem? {
@@ -48,8 +51,25 @@ object SeerrMapper {
             download = download(downloads, nowMillis),
             mediaId = info?.id,
             requestProgress = DiscoverRules.itemRequestProgress(info?.status, downloads.isNotEmpty()),
+            releaseDate = dto.releaseDate?.takeIf { it.isNotBlank() },
+            cast = cast(dto.credits),
+            jellyfinItemId = info?.jellyfinMediaId?.takeIf { it.isNotBlank() },
         )
     }
+
+    /** The top-billed actors of a title, with their TMDB portraits. Actors without an id or name are left out. */
+    fun cast(credits: SeerrCreditsDto?): List<CastMember> = credits?.cast.orEmpty()
+        .mapNotNull { dto ->
+            val id = dto.id ?: return@mapNotNull null
+            val name = dto.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            CastMember(
+                id = id.toString(),
+                name = name,
+                character = dto.character?.takeIf { it.isNotBlank() },
+                profileImageUrl = dto.profilePath?.takeIf { it.isNotBlank() }?.let { PROFILE_BASE + it },
+            )
+        }
+        .take(CAST_LIMIT)
 
     /** Every download Seerr lists for a title, in 1080p and 4K. */
     fun downloadsOf(info: SeerrMediaInfoDto?): List<SeerrDownloadDto> =

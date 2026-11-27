@@ -1,10 +1,12 @@
 package com.meridian.domain.logic
 
 import com.meridian.domain.model.DiscoverItem
+import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.MediaRequestStatus
 import com.meridian.domain.model.RequestProgress
 import com.meridian.domain.model.SeerrQualityProfile
 import com.meridian.domain.model.TitleRef
+import java.time.LocalDate
 
 object DiscoverRules {
     /** Seerr's `mediaInfo.status` codes: 5 available, 4 partly available, 2 and 3 requested. */
@@ -57,9 +59,54 @@ object DiscoverRules {
         else -> null
     }
 
+    /**
+     * Whether a title is available to watch: Seerr reports it available, Jellyfin holds it, or Radarr or Sonarr
+     * already have its files. Seerr's status can lag behind a finished download, so the other two count too.
+     */
+    fun isAvailable(mediaStatus: Int?, jellyfinItemId: String?, arrHasFiles: Boolean): Boolean =
+        mediaStatus == 5 || jellyfinItemId != null || arrHasFiles
+
+    /** Whether the title can be opened in Jellyfin now, which is when its Watch Now button shows. */
+    fun isWatchable(progress: RequestProgress?, jellyfinItemId: String?): Boolean =
+        progress == RequestProgress.AVAILABLE || jellyfinItemId != null
+
+    /** Which theatrical notice a title not yet available shows. Movies only. */
+    enum class ReleaseNotice { UPCOMING, RECENT_THEATRICAL }
+
+    /** Days after a theatrical release during which a suitable online download may not exist yet. */
+    const val RECENT_THEATRICAL_DAYS = 75L
+
+    /**
+     * The notice for a movie that is not yet available, judged by its `YYYY-MM-DD` release date against
+     * [today]: upcoming when it is still to come, recent when it came out within the last
+     * [RECENT_THEATRICAL_DAYS] days. Null for shows, available titles, and unparseable dates.
+     */
+    fun releaseNotice(
+        type: DiscoverMediaType,
+        releaseDate: String?,
+        watchable: Boolean,
+        today: LocalDate,
+    ): ReleaseNotice? {
+        if (type != DiscoverMediaType.MOVIE || watchable) return null
+        val date = runCatching { LocalDate.parse(releaseDate?.trim()) }.getOrNull() ?: return null
+        return when {
+            date.isAfter(today) -> ReleaseNotice.UPCOMING
+            !date.isBefore(today.minusDays(RECENT_THEATRICAL_DAYS)) -> ReleaseNotice.RECENT_THEATRICAL
+            else -> null
+        }
+    }
+
     /** Whether a title is still on its way to Seerr's available state, so its progress is worth refreshing. */
     fun isInProgress(progress: RequestProgress?): Boolean =
         progress == RequestProgress.PENDING || progress == RequestProgress.SEARCHING || progress == RequestProgress.DOWNLOADING
+
+    /** Whether a poll moved a title from an active download to available, which is when Jellyfin should be asked to rescan. */
+    fun downloadCompleted(before: RequestProgress?, after: RequestProgress?): Boolean =
+        isInProgress(before) && after == RequestProgress.AVAILABLE
+
+    /** Whether a title has been requested, is downloading or is available, so the Sync Library button applies. */
+    fun canSyncLibrary(status: MediaRequestStatus, requestIds: List<Int>, progress: RequestProgress?): Boolean =
+        status != MediaRequestStatus.NONE || requestIds.isNotEmpty() || progress != null
 
     /**
      * Radarr's or Sonarr's live queue is asked only when Seerr lists no download for a title that is still

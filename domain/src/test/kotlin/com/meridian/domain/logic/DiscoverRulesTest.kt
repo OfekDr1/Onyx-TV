@@ -6,6 +6,7 @@ import com.meridian.domain.model.MediaRequestStatus
 import com.meridian.domain.model.RequestProgress
 import com.meridian.domain.model.SeerrQualityProfile
 import com.meridian.domain.model.TitleRef
+import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -15,6 +16,75 @@ import kotlin.test.assertTrue
 class DiscoverRulesTest {
     private fun item(id: Int, status: MediaRequestStatus = MediaRequestStatus.NONE, type: DiscoverMediaType = DiscoverMediaType.MOVIE) =
         DiscoverItem(mediaType = type, tmdbId = id, title = "T$id", status = status)
+
+    private val today = LocalDate.of(2026, 11, 27)
+
+    @Test
+    fun downloadCompletionIsAnActiveDownloadBecomingAvailable() {
+        assertTrue(DiscoverRules.downloadCompleted(RequestProgress.PENDING, RequestProgress.AVAILABLE))
+        assertTrue(DiscoverRules.downloadCompleted(RequestProgress.SEARCHING, RequestProgress.AVAILABLE))
+        assertTrue(DiscoverRules.downloadCompleted(RequestProgress.DOWNLOADING, RequestProgress.AVAILABLE))
+        assertFalse(DiscoverRules.downloadCompleted(RequestProgress.AVAILABLE, RequestProgress.AVAILABLE))
+        assertFalse(DiscoverRules.downloadCompleted(null, RequestProgress.AVAILABLE))
+        assertFalse(DiscoverRules.downloadCompleted(RequestProgress.DOWNLOADING, RequestProgress.DOWNLOADING))
+    }
+
+    @Test
+    fun syncLibraryShowsOnlyForRequestedDownloadingOrAvailableTitles() {
+        assertFalse(DiscoverRules.canSyncLibrary(MediaRequestStatus.NONE, emptyList(), null))
+        assertTrue(DiscoverRules.canSyncLibrary(MediaRequestStatus.REQUESTED, emptyList(), null))
+        assertTrue(DiscoverRules.canSyncLibrary(MediaRequestStatus.NONE, listOf(7), null))
+        assertTrue(DiscoverRules.canSyncLibrary(MediaRequestStatus.NONE, emptyList(), RequestProgress.DOWNLOADING))
+        assertTrue(DiscoverRules.canSyncLibrary(MediaRequestStatus.AVAILABLE, emptyList(), null))
+    }
+
+    @Test
+    fun upcomingMovieGetsUpcomingNotice() {
+        assertEquals(
+            DiscoverRules.ReleaseNotice.UPCOMING,
+            DiscoverRules.releaseNotice(DiscoverMediaType.MOVIE, "2026-12-01", watchable = false, today = today),
+        )
+    }
+
+    @Test
+    fun movieReleasedWithinSeventyFiveDaysGetsRecentNotice() {
+        assertEquals(
+            DiscoverRules.ReleaseNotice.RECENT_THEATRICAL,
+            DiscoverRules.releaseNotice(DiscoverMediaType.MOVIE, "2026-11-27", watchable = false, today = today),
+        )
+        assertEquals(
+            DiscoverRules.ReleaseNotice.RECENT_THEATRICAL,
+            DiscoverRules.releaseNotice(DiscoverMediaType.MOVIE, "2026-09-13", watchable = false, today = today),
+        )
+    }
+
+    @Test
+    fun olderOrAvailableOrUnparseableReleasesGetNoNotice() {
+        assertNull(DiscoverRules.releaseNotice(DiscoverMediaType.MOVIE, "2026-09-12", watchable = false, today = today))
+        assertNull(DiscoverRules.releaseNotice(DiscoverMediaType.MOVIE, "2026-12-01", watchable = true, today = today))
+        assertNull(DiscoverRules.releaseNotice(DiscoverMediaType.MOVIE, "soon", watchable = false, today = today))
+        assertNull(DiscoverRules.releaseNotice(DiscoverMediaType.MOVIE, null, watchable = false, today = today))
+    }
+
+    @Test
+    fun noticesAreForMoviesOnly() {
+        assertNull(DiscoverRules.releaseNotice(DiscoverMediaType.TV, "2026-12-01", watchable = false, today = today))
+    }
+
+    @Test
+    fun availabilityCountsSeerrJellyfinAndArrFiles() {
+        assertTrue(DiscoverRules.isAvailable(mediaStatus = 5, jellyfinItemId = null, arrHasFiles = false))
+        assertTrue(DiscoverRules.isAvailable(mediaStatus = 3, jellyfinItemId = "abc", arrHasFiles = false))
+        assertTrue(DiscoverRules.isAvailable(mediaStatus = 3, jellyfinItemId = null, arrHasFiles = true))
+        assertFalse(DiscoverRules.isAvailable(mediaStatus = 3, jellyfinItemId = null, arrHasFiles = false))
+    }
+
+    @Test
+    fun watchableWhenAvailableOrInJellyfin() {
+        assertTrue(DiscoverRules.isWatchable(RequestProgress.AVAILABLE, null))
+        assertTrue(DiscoverRules.isWatchable(RequestProgress.SEARCHING, "abc"))
+        assertFalse(DiscoverRules.isWatchable(RequestProgress.SEARCHING, null))
+    }
 
     @Test
     fun seerrStatusCodesMapToRequestStates() {

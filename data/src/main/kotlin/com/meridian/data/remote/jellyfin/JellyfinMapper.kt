@@ -2,10 +2,12 @@ package com.meridian.data.remote.jellyfin
 
 import com.meridian.data.db.ResumeItemEntity
 import com.meridian.data.db.VodItemEntity
+import com.meridian.domain.model.CastMember
 import com.meridian.domain.model.IntroSegment
 import com.meridian.domain.model.MediaItem
 import com.meridian.domain.model.MediaType
 import com.meridian.domain.model.Season
+import com.meridian.domain.model.SimilarItem
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
@@ -117,6 +119,33 @@ class JellyfinMapper(serverUrl: String) {
             played = entity.played,
             resumePositionMs = entity.resumePositionMs,
             unplayedCount = entity.unplayedCount,
+        )
+    }
+
+    /** An actor with a portrait, or null for anyone who is not an actor or has no id or name. */
+    fun toCast(dto: PersonDto): CastMember? {
+        if (!dto.type.equals("Actor", ignoreCase = true)) return null
+        val id = dto.id ?: return null
+        val name = dto.name?.takeIf { it.isNotBlank() } ?: return null
+        return CastMember(
+            id = id,
+            name = name,
+            character = dto.role?.takeIf { it.isNotBlank() },
+            profileImageUrl = "$baseUrl/Items/$id/Images/Primary?maxWidth=240&quality=85",
+        )
+    }
+
+    /** A movie or show as a similar-title card. Episodes and other kinds are left out. */
+    fun toSimilar(dto: BaseItemDto): SimilarItem? {
+        val media = toMediaItem(dto) ?: return null
+        if (media.type == MediaType.EPISODE) return null
+        return SimilarItem(
+            id = media.id,
+            title = media.name,
+            posterUrl = media.posterUrl,
+            year = media.year?.toString(),
+            rating = media.communityRating?.toDouble(),
+            isMovie = media.type == MediaType.MOVIE,
         )
     }
 

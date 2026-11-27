@@ -53,6 +53,7 @@ import com.meridian.domain.model.MediaItem
 import com.meridian.domain.model.Outcome
 import com.meridian.domain.model.PlaybackRequest
 import com.meridian.domain.model.Season
+import com.meridian.domain.model.SimilarItem
 import com.meridian.domain.model.VodTrailer
 import com.meridian.tv.R
 import com.meridian.tv.player.openInExternalPlayer
@@ -67,6 +68,7 @@ import com.meridian.tv.ui.components.ProgressLine
 import com.meridian.tv.ui.components.TrailerOverlay
 import com.meridian.tv.ui.components.TrailerOverlayDialog
 import com.meridian.tv.ui.components.accentContent
+import com.meridian.tv.ui.components.creditRows
 import com.meridian.tv.ui.components.dimContent
 import com.meridian.tv.ui.components.focusEnterTarget
 import com.meridian.tv.ui.components.focusMemory
@@ -80,9 +82,16 @@ import com.meridian.tv.ui.util.errorText
 import kotlinx.coroutines.launch
 
 @Composable
-fun MovieDetailScreen(onPlay: (PlaybackRequest) -> Unit, onBack: () -> Unit, viewModel: MovieDetailViewModel = hiltViewModel()) {
+fun MovieDetailScreen(
+    onPlay: (PlaybackRequest) -> Unit,
+    onBack: () -> Unit,
+    onOpenSimilar: (SimilarItem) -> Unit,
+    viewModel: MovieDetailViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val trailer by viewModel.trailer.collectAsStateWithLifecycle()
+    val cast by viewModel.cast.collectAsStateWithLifecycle()
+    val similar by viewModel.similar.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     LifecycleResumeEffect(Unit) {
@@ -99,79 +108,88 @@ fun MovieDetailScreen(onPlay: (PlaybackRequest) -> Unit, onBack: () -> Unit, vie
             when {
                 item != null -> {
                     Backdrop(item.backdropUrl ?: item.thumbUrl, heightFraction = 1f)
-                    Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 56.dp, vertical = 40.dp),
-                        horizontalArrangement = Arrangement.spacedBy(36.dp),
-                        verticalAlignment = Alignment.Bottom,
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 56.dp, top = 40.dp, end = 56.dp, bottom = Dimens.SafeVertical),
+                        verticalArrangement = Arrangement.spacedBy(40.dp),
                     ) {
-                        if (item.posterUrl != null) {
-                            AsyncImage(
-                                model = item.posterUrl,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(200.dp, 300.dp).clip(RoundedCornerShape(14.dp)),
-                            )
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(item.name, style = Type.Display, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            MediaMeta(item)
-                            Text(
-                                item.overview.orEmpty(),
-                                style = Type.Body,
-                                color = Palette.TextDim,
-                                maxLines = 6,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.fillMaxWidth(0.85f),
-                            )
-                            item.progressFraction?.let { ProgressLine(it, Modifier.fillMaxWidth(0.5f)) }
-                            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                // The first button always exists and keeps its place, so focus is stable.
-                                MButton(
-                                    text = if (item.canResume) {
-                                        stringResource(R.string.action_resume_from, TimeText.position(item.resumePositionMs))
-                                    } else {
-                                        stringResource(R.string.action_play)
-                                    },
-                                    icon = Icons.Rounded.PlayArrow,
-                                    style = ButtonStyle.PRIMARY,
-                                    onClick = { onPlay(PlaybackRequest.Vod(item.id, fromStart = false)) },
-                                    modifier = Modifier.focusMemory("play", default = true),
-                                )
-                                MButton(
-                                    text = stringResource(R.string.action_open_external),
-                                    icon = Icons.Rounded.OpenInNew,
-                                    onClick = {
-                                        scope.launch {
-                                            when (val result = viewModel.externalStreamUrl()) {
-                                                is Outcome.Ok -> context.openInExternalPlayer(result.value, item.name)
-                                                is Outcome.Err -> Toast.makeText(
-                                                    context,
-                                                    context.errorText(result.error),
-                                                    Toast.LENGTH_LONG,
-                                                ).show()
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.focusMemory("external"),
-                                )
-                                trailer?.let { target ->
-                                    MButton(
-                                        text = stringResource(R.string.action_watch_trailer),
-                                        icon = Icons.Rounded.Movie,
-                                        onClick = { context.playTrailer(target, onPlay, trailerOverlay) },
-                                        modifier = Modifier.focusMemory("trailer").focusRequester(trailerOverlay.buttonFocus),
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().fillParentMaxHeight(0.8f),
+                                horizontalArrangement = Arrangement.spacedBy(36.dp),
+                                verticalAlignment = Alignment.Bottom,
+                            ) {
+                                if (item.posterUrl != null) {
+                                    AsyncImage(
+                                        model = item.posterUrl,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(200.dp, 300.dp).clip(RoundedCornerShape(14.dp)),
                                     )
                                 }
-                                if (item.canResume) {
-                                    MButton(
-                                        text = stringResource(R.string.action_play_from_start),
-                                        icon = Icons.Rounded.RestartAlt,
-                                        onClick = { onPlay(PlaybackRequest.Vod(item.id, fromStart = true)) },
-                                        modifier = Modifier.focusMemory("restart"),
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text(item.name, style = Type.Display, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    MediaMeta(item)
+                                    Text(
+                                        item.overview.orEmpty(),
+                                        style = Type.Body,
+                                        color = Palette.TextDim,
+                                        maxLines = 6,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth(0.85f),
                                     )
+                                    item.progressFraction?.let { ProgressLine(it, Modifier.fillMaxWidth(0.5f)) }
+                                    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        // The first button always exists and keeps its place, so focus is stable.
+                                        MButton(
+                                            text = if (item.canResume) {
+                                                stringResource(R.string.action_resume_from, TimeText.position(item.resumePositionMs))
+                                            } else {
+                                                stringResource(R.string.action_play)
+                                            },
+                                            icon = Icons.Rounded.PlayArrow,
+                                            style = ButtonStyle.PRIMARY,
+                                            onClick = { onPlay(PlaybackRequest.Vod(item.id, fromStart = false)) },
+                                            modifier = Modifier.focusMemory("play", default = true),
+                                        )
+                                        MButton(
+                                            text = stringResource(R.string.action_open_external),
+                                            icon = Icons.Rounded.OpenInNew,
+                                            onClick = {
+                                                scope.launch {
+                                                    when (val result = viewModel.externalStreamUrl()) {
+                                                        is Outcome.Ok -> context.openInExternalPlayer(result.value, item.name)
+                                                        is Outcome.Err -> Toast.makeText(
+                                                            context,
+                                                            context.errorText(result.error),
+                                                            Toast.LENGTH_LONG,
+                                                        ).show()
+                                                    }
+                                                }
+                                            },
+                                            modifier = Modifier.focusMemory("external"),
+                                        )
+                                        trailer?.let { target ->
+                                            MButton(
+                                                text = stringResource(R.string.action_watch_trailer),
+                                                icon = Icons.Rounded.Movie,
+                                                onClick = { context.playTrailer(target, onPlay, trailerOverlay) },
+                                                modifier = Modifier.focusMemory("trailer").focusRequester(trailerOverlay.buttonFocus),
+                                            )
+                                        }
+                                        if (item.canResume) {
+                                            MButton(
+                                                text = stringResource(R.string.action_play_from_start),
+                                                icon = Icons.Rounded.RestartAlt,
+                                                onClick = { onPlay(PlaybackRequest.Vod(item.id, fromStart = true)) },
+                                                modifier = Modifier.focusMemory("restart"),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
+                        creditRows(cast, similar, onOpenSimilar)
                     }
                 }
                 state.loading -> LoadingBox()
@@ -188,9 +206,16 @@ fun MovieDetailScreen(onPlay: (PlaybackRequest) -> Unit, onBack: () -> Unit, vie
 }
 
 @Composable
-fun SeriesDetailScreen(onPlay: (PlaybackRequest) -> Unit, onBack: () -> Unit, viewModel: SeriesDetailViewModel = hiltViewModel()) {
+fun SeriesDetailScreen(
+    onPlay: (PlaybackRequest) -> Unit,
+    onBack: () -> Unit,
+    onOpenSimilar: (SimilarItem) -> Unit,
+    viewModel: SeriesDetailViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val trailer by viewModel.trailer.collectAsStateWithLifecycle()
+    val cast by viewModel.cast.collectAsStateWithLifecycle()
+    val similar by viewModel.similar.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val trailerOverlay = rememberTrailerOverlay()
     LifecycleResumeEffect(Unit) {
@@ -214,35 +239,53 @@ fun SeriesDetailScreen(onPlay: (PlaybackRequest) -> Unit, onBack: () -> Unit, vi
                 )
                 else -> {
                     Backdrop(series?.backdropUrl ?: series?.thumbUrl, heightFraction = 0.8f)
-                    Column(Modifier.fillMaxSize().padding(start = 56.dp, top = 32.dp, end = 56.dp)) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 56.dp, top = 32.dp, end = 56.dp, bottom = Dimens.SafeVertical),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                         if (series != null) {
-                            Text(series.name, style = Type.Display, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            MediaMeta(series, Modifier.padding(top = 6.dp))
-                            Text(
-                                series.overview.orEmpty(),
-                                style = Type.Body,
-                                color = Palette.TextDim,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.fillMaxWidth(0.7f).padding(top = 8.dp),
-                            )
-                            trailer?.let { target ->
-                                MButton(
-                                    text = stringResource(R.string.action_watch_trailer),
-                                    icon = Icons.Rounded.Movie,
-                                    onClick = { context.playTrailer(target, onPlay, trailerOverlay) },
-                                    modifier = Modifier.padding(top = 8.dp).focusMemory("trailer").focusRequester(trailerOverlay.buttonFocus),
+                            item {
+                                Column {
+                                    Text(series.name, style = Type.Display, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    MediaMeta(series, Modifier.padding(top = 6.dp))
+                                    Text(
+                                        series.overview.orEmpty(),
+                                        style = Type.Body,
+                                        color = Palette.TextDim,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth(0.7f).padding(top = 8.dp),
+                                    )
+                                    trailer?.let { target ->
+                                        MButton(
+                                            text = stringResource(R.string.action_watch_trailer),
+                                            icon = Icons.Rounded.Movie,
+                                            onClick = { context.playTrailer(target, onPlay, trailerOverlay) },
+                                            modifier = Modifier.padding(top = 8.dp).focusMemory("trailer").focusRequester(trailerOverlay.buttonFocus),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            Column {
+                                Spacer(Modifier.height(10.dp))
+                                SeasonTabs(state.seasons, state.selectedSeasonId, viewModel::selectSeason)
+                            }
+                        }
+                        item {
+                            // Bounded, so the episodes scroll on their own and the rows below stay reachable.
+                            Box(Modifier.fillParentMaxHeight(0.6f)) {
+                                EpisodeList(
+                                    seasonId = state.selectedSeasonId,
+                                    episodes = state.episodes,
+                                    error = state.error?.let { context.errorText(it) },
+                                    onPlay = { onPlay(PlaybackRequest.Vod(it.id, fromStart = false)) },
                                 )
                             }
                         }
-                        Spacer(Modifier.height(10.dp))
-                        SeasonTabs(state.seasons, state.selectedSeasonId, viewModel::selectSeason)
-                        EpisodeList(
-                            seasonId = state.selectedSeasonId,
-                            episodes = state.episodes,
-                            error = state.error?.let { context.errorText(it) },
-                            onPlay = { onPlay(PlaybackRequest.Vod(it.id, fromStart = false)) },
-                        )
+                        creditRows(cast, similar, onOpenSimilar)
                     }
                 }
             }

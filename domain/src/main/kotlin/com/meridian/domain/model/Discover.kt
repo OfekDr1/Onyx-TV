@@ -41,6 +41,12 @@ data class DiscoverItem(
     val mediaId: Int? = null,
     /** Where the viewer's request for the title stands. Null when nothing is requested or processing. */
     val requestProgress: RequestProgress? = null,
+    /** The release date as `YYYY-MM-DD`, for movies. Null when Seerr gives none. */
+    val releaseDate: String? = null,
+    /** The top-billed actors, from the title's detail page. Empty on list pages. */
+    val cast: List<CastMember> = emptyList(),
+    /** The Jellyfin item this title is in the library as, once it is. Null while it is not. */
+    val jellyfinItemId: String? = null,
 )
 
 /**

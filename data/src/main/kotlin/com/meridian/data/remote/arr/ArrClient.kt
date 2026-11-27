@@ -51,6 +51,24 @@ class ArrClient @Inject constructor(
     }
 
     /**
+     * Whether Radarr (movies) or Sonarr (shows) already holds files for [tmdbId] on any server. A movie counts
+     * once it has a file on disk; a show counts once one of its episodes has a file. A server that cannot be
+     * reached contributes nothing, since this only confirms availability.
+     */
+    suspend fun hasFiles(settings: SeerrSettings, isMovie: Boolean, tmdbId: Int): Boolean =
+        ignoringFailures(false) {
+            connections(settings, isMovie).any { connection ->
+                titlesOf(connection, isMovie, tmdbId).any { title ->
+                    if (isMovie) {
+                        title.hasFile == true || (title.sizeOnDisk ?: 0L) > 0L
+                    } else {
+                        (title.statistics?.episodeFileCount ?: 0) > 0
+                    }
+                }
+            }
+        }
+
+    /**
      * Removes the title from every server that holds it, with its files. For each server the title's
      * queue entry is removed first, with its torrent or download, and then the title itself. A step that
      * fails does not stop the others; the first failure is thrown once every server has been tried.

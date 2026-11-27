@@ -4,6 +4,7 @@ import com.meridian.domain.logic.FeaturedPicker
 import com.meridian.domain.logic.GenreShelfBuilder
 import com.meridian.domain.logic.SourceInput
 import com.meridian.domain.model.AppError
+import com.meridian.domain.model.CastMember
 import com.meridian.domain.model.IntroSegment
 import com.meridian.domain.model.JellyfinSession
 import com.meridian.domain.model.MediaItem
@@ -12,6 +13,7 @@ import com.meridian.domain.model.Outcome
 import com.meridian.domain.model.PlaybackProgress
 import com.meridian.domain.model.Season
 import com.meridian.domain.model.ShelfKind
+import com.meridian.domain.model.SimilarItem
 import com.meridian.domain.model.SyncTarget
 import com.meridian.domain.model.TranscodeReason
 import com.meridian.domain.model.VideoQuality
@@ -129,6 +131,14 @@ class ResolveExternalVodUseCase @Inject constructor(private val jellyfin: Jellyf
 
 class GetVodTrailerUseCase @Inject constructor(private val jellyfin: JellyfinRepository) {
     suspend operator fun invoke(itemId: String): Outcome<VodTrailer?> = jellyfin.getTrailer(itemId)
+}
+
+class GetCastUseCase @Inject constructor(private val jellyfin: JellyfinRepository) {
+    suspend operator fun invoke(itemId: String): Outcome<List<CastMember>> = jellyfin.getCast(itemId)
+}
+
+class GetSimilarUseCase @Inject constructor(private val jellyfin: JellyfinRepository) {
+    suspend operator fun invoke(itemId: String): Outcome<List<SimilarItem>> = jellyfin.getSimilar(itemId)
 }
 
 class GetIntroSegmentUseCase @Inject constructor(private val jellyfin: JellyfinRepository) {

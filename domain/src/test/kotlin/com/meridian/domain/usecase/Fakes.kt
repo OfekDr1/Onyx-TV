@@ -2,6 +2,9 @@ package com.meridian.domain.usecase
 
 import com.meridian.domain.logic.TimeWindow
 import com.meridian.domain.model.AppSettings
+import com.meridian.domain.model.CastMember
+import com.meridian.domain.model.DiscoverMediaType
+import com.meridian.domain.model.SimilarItem
 import com.meridian.domain.model.TitleRef
 import com.meridian.domain.model.Channel
 import com.meridian.domain.model.ChannelCategory
@@ -378,6 +381,14 @@ class FakeJellyfinRepository(private val library: List<MediaItem> = emptyList())
     override suspend fun getExternalStreamUrl(itemId: String): Outcome<String> = unused()
 
     override suspend fun getTrailer(itemId: String): Outcome<VodTrailer?> = unused()
+
+    override suspend fun getCast(itemId: String): Outcome<List<CastMember>> = unused()
+
+    override suspend fun getSimilar(itemId: String): Outcome<List<SimilarItem>> = unused()
+
+    override suspend fun libraryIdForTmdb(type: DiscoverMediaType, tmdbId: Int): String? = null
+
+    override suspend fun requestLibraryScan(): Outcome<Unit> = unused()
 
     override suspend fun watchedTitles(limit: Int): Outcome<List<TitleRef>> = unused()
 

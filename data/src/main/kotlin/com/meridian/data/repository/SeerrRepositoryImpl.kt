@@ -20,6 +20,7 @@ import com.meridian.domain.model.DiscoverPage
 import com.meridian.domain.model.DiscoverSource
 import com.meridian.domain.model.MyRequest
 import com.meridian.domain.model.Outcome
+import com.meridian.domain.model.RequestProgress
 import com.meridian.domain.model.SeerrCreatedRequest
 import com.meridian.domain.model.SeerrGenre
 import com.meridian.domain.model.SeerrQualityProfile
@@ -27,6 +28,7 @@ import com.meridian.domain.model.SeerrRequestOptions
 import com.meridian.domain.model.SeerrServer
 import com.meridian.domain.model.SeerrSettings
 import com.meridian.domain.model.SeerrUser
+import com.meridian.domain.repository.JellyfinRepository
 import com.meridian.domain.repository.SeerrRepository
 import com.meridian.domain.util.AppDispatchers
 import java.util.Locale
@@ -45,6 +47,7 @@ class SeerrRepositoryImpl @Inject constructor(
     private val apiFactory: SeerrApiFactory,
     private val dispatchers: AppDispatchers,
     private val arr: ArrClient,
+    private val jellyfin: JellyfinRepository,
 ) : SeerrRepository {
     override fun observeSettings(): Flow<SeerrSettings?> = preferences.seerrSettings
 
@@ -107,6 +110,7 @@ class SeerrRepositoryImpl @Inject constructor(
                         emptyList()
                     }
                     val mapped = SeerrMapper.myRequest(dto, type, tmdbId, details, now, detailDownloads, live)
+                        .let { request -> if (DiscoverRules.isInProgress(request.state)) request.withAvailability(settings, type, tmdbId, mediaStatus, details?.jellyfinItemId) else request }
                     Log.d(
                         "SeerrETA",
                         "tmdbId=$tmdbId status=${mapped.state} downloads.size=${seerrDownloads.size} live.size=${live.size} " +
@@ -130,15 +134,16 @@ class SeerrRepositoryImpl @Inject constructor(
 
     override suspend fun details(type: DiscoverMediaType, tmdbId: Int): Outcome<DiscoverItem> = call {
         val now = System.currentTimeMillis()
+        val settings = storedSettings()
         val dto = if (type == DiscoverMediaType.MOVIE) movie(tmdbId, seerrLanguage()) else tv(tmdbId, seerrLanguage())
         val item = SeerrMapper.item(dto, type, now) ?: throw AppException(AppError.NotFound)
         val mediaStatus = dto.mediaInfo?.status
         val live = if (DiscoverRules.needsLiveQueue(item.downloads.isNotEmpty(), item.requestIds.isNotEmpty(), mediaStatus)) {
-            liveDownloads(storedSettings(), type, tmdbId)
+            liveDownloads(settings, type, tmdbId)
         } else {
             emptyList()
         }
-        if (live.isEmpty()) {
+        val withLive = if (live.isEmpty()) {
             item
         } else {
             item.copy(
@@ -147,6 +152,40 @@ class SeerrRepositoryImpl @Inject constructor(
                 requestProgress = DiscoverRules.itemRequestProgress(mediaStatus, hasDownloads = true),
             )
         }
+        val (jellyfinId, available) = availability(settings, type, tmdbId, mediaStatus, item.jellyfinItemId)
+        withLive.copy(
+            jellyfinItemId = jellyfinId,
+            requestProgress = if (available) RequestProgress.AVAILABLE else withLive.requestProgress,
+        )
+    }
+
+    /** The request with its progress set to available when the title is available to watch after all. */
+    private suspend fun MyRequest.withAvailability(
+        settings: SeerrSettings,
+        type: DiscoverMediaType,
+        tmdbId: Int,
+        mediaStatus: Int?,
+        knownJellyfinId: String?,
+    ): MyRequest {
+        val (_, available) = availability(settings, type, tmdbId, mediaStatus, knownJellyfinId)
+        return if (available) copy(state = RequestProgress.AVAILABLE, progress = null, remainingMillis = null) else this
+    }
+
+    /**
+     * Whether a title is available to watch, and its Jellyfin item when the library holds it. Seerr's status can
+     * lag behind a finished download, so the library and then Radarr or Sonarr's files are checked as well.
+     */
+    private suspend fun availability(
+        settings: SeerrSettings,
+        type: DiscoverMediaType,
+        tmdbId: Int,
+        mediaStatus: Int?,
+        knownJellyfinId: String?,
+    ): Pair<String?, Boolean> {
+        val jellyfinId = knownJellyfinId ?: jellyfin.libraryIdForTmdb(type, tmdbId)
+        val available = DiscoverRules.isAvailable(mediaStatus, jellyfinId, arrHasFiles = false) ||
+            arr.hasFiles(settings, type == DiscoverMediaType.MOVIE, tmdbId)
+        return jellyfinId to available
     }
 
     override suspend fun recommendations(type: DiscoverMediaType, tmdbId: Int): Outcome<List<DiscoverItem>> = call {

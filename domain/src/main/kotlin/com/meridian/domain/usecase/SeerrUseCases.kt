@@ -15,7 +15,10 @@ import com.meridian.domain.model.SeerrRequestOptions
 import com.meridian.domain.model.SeerrServer
 import com.meridian.domain.model.SeerrSettings
 import com.meridian.domain.model.SeerrUser
+import com.meridian.domain.model.SimilarItem
+import com.meridian.domain.model.asSimilar
 import com.meridian.domain.model.getOrNull
+import com.meridian.domain.model.map
 import com.meridian.domain.repository.JellyfinRepository
 import com.meridian.domain.repository.SeerrRepository
 import javax.inject.Inject
@@ -103,6 +106,7 @@ class DisconnectSeerrUseCase @Inject constructor(private val seerr: SeerrReposit
 class DiscoverCatalogUseCase @Inject constructor(
     private val seerr: SeerrRepository,
     private val users: SeerrUsersUseCase,
+    private val jellyfin: JellyfinRepository,
 ) {
     suspend fun trending(page: Int = 1): Outcome<DiscoverPage> = seerr.trending(page)
 
@@ -115,6 +119,22 @@ class DiscoverCatalogUseCase @Inject constructor(
     suspend fun search(query: String): Outcome<DiscoverPage> = seerr.search(query.trim(), 1)
 
     suspend fun details(type: DiscoverMediaType, tmdbId: Int): Outcome<DiscoverItem> = seerr.details(type, tmdbId)
+
+    /** Titles similar to this one, as Seerr recommends them. */
+    suspend fun similar(type: DiscoverMediaType, tmdbId: Int): Outcome<List<SimilarItem>> =
+        seerr.recommendations(type, tmdbId).map { titles -> titles.map { it.asSimilar() } }
+
+    /**
+     * Finds the title in the Jellyfin library after asking the server to scan for it. A title the library
+     * still lacks after the scan returns null, since Jellyfin may not have picked up the new file yet.
+     */
+    suspend fun findInLibraryAfterScan(type: DiscoverMediaType, tmdbId: Int): String? {
+        jellyfin.requestLibraryScan()
+        return jellyfin.libraryIdForTmdb(type, tmdbId)
+    }
+
+    /** Asks Jellyfin to rescan its libraries, so a finished download or a removed title shows up at once. */
+    suspend fun refreshLibrary(): Outcome<Unit> = jellyfin.requestLibraryScan()
 
     suspend fun requestServers(type: DiscoverMediaType): Outcome<List<SeerrServer>> = seerr.requestServers(type)
 

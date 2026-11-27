@@ -1,11 +1,14 @@
 package com.meridian.domain.repository
 
+import com.meridian.domain.model.CastMember
+import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.IntroSegment
 import com.meridian.domain.model.JellyfinSession
 import com.meridian.domain.model.MediaItem
 import com.meridian.domain.model.MediaType
 import com.meridian.domain.model.Outcome
 import com.meridian.domain.model.PlaybackProgress
+import com.meridian.domain.model.SimilarItem
 import com.meridian.domain.model.TitleRef
 import com.meridian.domain.model.Season
 import com.meridian.domain.model.TranscodeReason
@@ -67,6 +70,21 @@ interface JellyfinRepository {
 
     /** Movies and series the viewer recently watched or favourited, with their TMDB ids where known. */
     suspend fun watchedTitles(limit: Int): Outcome<List<TitleRef>>
+
+    /** The actors of an item, top-billed first. Empty when the server lists none. */
+    suspend fun getCast(itemId: String): Outcome<List<CastMember>>
+
+    /** Titles the server considers similar to an item. */
+    suspend fun getSimilar(itemId: String): Outcome<List<SimilarItem>>
+
+    /**
+     * The Jellyfin item for a movie or show with this TMDB id, or null when the library does not hold it
+     * or Jellyfin is unreachable.
+     */
+    suspend fun libraryIdForTmdb(type: DiscoverMediaType, tmdbId: Int): String?
+
+    /** Asks the server to scan its libraries for new files, so a freshly downloaded title can appear. */
+    suspend fun requestLibraryScan(): Outcome<Unit>
 
     /** The intro range reported by the server or its Intro Skipper plugin, if any. */
     suspend fun getIntroSegment(itemId: String): IntroSegment?

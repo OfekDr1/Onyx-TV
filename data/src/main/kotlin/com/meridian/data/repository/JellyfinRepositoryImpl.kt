@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import androidx.room.withTransaction
 import com.meridian.data.common.AppException
+import com.meridian.data.common.httpError
 import com.meridian.data.common.likeContains
 import com.meridian.data.common.outcomeOf
 import com.meridian.data.db.MeridianDatabase
@@ -23,7 +24,9 @@ import com.meridian.data.remote.jellyfin.PlaybackReportDto
 import com.meridian.data.remote.jellyfin.TranscodeUrl
 import com.meridian.data.settings.AppPreferences
 import com.meridian.domain.model.AppError
+import com.meridian.domain.model.CastMember
 import com.meridian.domain.model.IntroSegment
+import com.meridian.domain.model.SimilarItem
 import com.meridian.domain.model.JellyfinSession
 import com.meridian.domain.model.MediaItem
 import com.meridian.domain.model.MediaType
@@ -441,6 +444,52 @@ class JellyfinRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun getCast(itemId: String): Outcome<List<CastMember>> = withContext(dispatchers.io) {
+        outcomeOf {
+            val session = requireSession()
+            val mapper = JellyfinMapper(session.serverUrl)
+            api(session).items(mapOf("userId" to session.userId, "ids" to itemId, "fields" to "People"))
+                .items.firstOrNull()?.people.orEmpty().mapNotNull(mapper::toCast).take(CAST_LIMIT)
+        }
+    }
+
+    override suspend fun getSimilar(itemId: String): Outcome<List<SimilarItem>> = withContext(dispatchers.io) {
+        outcomeOf {
+            val session = requireSession()
+            val mapper = JellyfinMapper(session.serverUrl)
+            api(session).similar(
+                session.userId,
+                itemId,
+                mapOf("limit" to SIMILAR_LIMIT.toString(), "fields" to SIMILAR_FIELDS),
+            ).items.mapNotNull(mapper::toSimilar)
+        }
+    }
+
+    override suspend fun libraryIdForTmdb(type: DiscoverMediaType, tmdbId: Int): String? = withContext(dispatchers.io) {
+        quietly {
+            val session = currentSession() ?: return@quietly null
+            val expectedType = if (type == DiscoverMediaType.MOVIE) "Movie" else "Series"
+            api(session).items(
+                mapOf(
+                    "userId" to session.userId,
+                    "recursive" to "true",
+                    "includeItemTypes" to "Movie,Series",
+                    "fields" to "ProviderIds",
+                    "anyProviderIdEquals" to "tmdb.$tmdbId",
+                    "enableImageTypes" to "false",
+                    "enableTotalRecordCount" to "false",
+                ),
+            ).items.firstOrNull { it.type == expectedType && it.providerIds?.get("Tmdb") == tmdbId.toString() }?.id
+        }
+    }
+
+    override suspend fun requestLibraryScan(): Outcome<Unit> = withContext(dispatchers.io) {
+        outcomeOf {
+            val response = api(requireSession()).refreshLibrary()
+            if (!response.isSuccessful) throw AppException(httpError(response.code()))
+        }
+    }
+
     private fun MediaSourceDto.languageOf(index: Int?, type: String): String? {
         if (index == null || index < 0) return null
         return mediaStreams.firstOrNull { it.index == index && it.type == type }?.language?.takeIf { it.isNotBlank() }
@@ -567,6 +616,9 @@ class JellyfinRepositoryImpl @Inject constructor(
     }
 
     private companion object {
+        const val CAST_LIMIT = 15
+        const val SIMILAR_LIMIT = 15
+        const val SIMILAR_FIELDS = "PrimaryImageAspectRatio,Overview,ProductionYear,CommunityRating"
         const val PAGE_SIZE = 200
         const val RESUME_LIMIT = 24
         const val LIBRARY_FIELDS = "Genres,Overview,DateCreated,SortName"

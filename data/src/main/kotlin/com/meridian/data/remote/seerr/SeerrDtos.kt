@@ -38,6 +38,22 @@ data class SeerrMediaDto(
     @SerialName("seasons") val seasons: List<SeerrSeasonDto>? = null,
     @SerialName("relatedVideos") val relatedVideos: List<SeerrVideoDto>? = null,
     @SerialName("mediaInfo") val mediaInfo: SeerrMediaInfoDto? = null,
+    @SerialName("credits") val credits: SeerrCreditsDto? = null,
+)
+
+/** The cast list of a title's detail page. */
+@Serializable
+data class SeerrCreditsDto(
+    @SerialName("cast") val cast: List<SeerrCastDto> = emptyList(),
+)
+
+/** One actor: [character] is the role played and [profilePath] the TMDB portrait path. */
+@Serializable
+data class SeerrCastDto(
+    @SerialName("id") val id: Int? = null,
+    @SerialName("name") val name: String? = null,
+    @SerialName("character") val character: String? = null,
+    @SerialName("profilePath") val profilePath: String? = null,
 )
 
 /** A trailer or other video Seerr lists for a title. [url] is empty for some sites, which [key] identifies. */
@@ -63,6 +79,8 @@ data class SeerrSeasonDto(
 data class SeerrMediaInfoDto(
     @SerialName("id") val id: Int? = null,
     @SerialName("status") val status: Int? = null,
+    /** The Jellyfin item the title is in the library as, once Seerr has synced it. */
+    @SerialName("jellyfinMediaId") val jellyfinMediaId: String? = null,
     @SerialName("seasons") val seasons: List<SeerrSeasonStatusDto>? = null,
     @SerialName("requests") val requests: List<SeerrRequestRefDto>? = null,
     @SerialName("downloadStatus") @JsonNames("download_status") val downloadStatus: List<SeerrDownloadDto>? = null,

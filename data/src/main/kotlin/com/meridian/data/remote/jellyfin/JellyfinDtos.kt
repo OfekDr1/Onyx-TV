@@ -64,6 +64,16 @@ data class BaseItemDto(
     @SerialName("ChildCount") val childCount: Int? = null,
     @SerialName("ProviderIds") val providerIds: Map<String, String>? = null,
     @SerialName("RemoteTrailers") val remoteTrailers: List<MediaUrlDto>? = null,
+    @SerialName("People") val people: List<PersonDto>? = null,
+)
+
+/** A person credited on an item. [type] is "Actor" for cast, and [role] is the character played. */
+@Serializable
+data class PersonDto(
+    @SerialName("Id") val id: String? = null,
+    @SerialName("Name") val name: String? = null,
+    @SerialName("Role") val role: String? = null,
+    @SerialName("Type") val type: String? = null,
 )
 
 @Serializable
