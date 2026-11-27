@@ -1,7 +1,10 @@
 package com.meridian.tv.ui.discover
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +32,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -105,6 +109,7 @@ private const val PROGRESS_REFRESH_MILLIS = 10_000L
  * A Seerr title: artwork, facts, availability, a request button for movies, and once it is in the library a Watch Now
  * button that opens it in Jellyfin. Its cast and similar titles follow the actions.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SeerrDetailScreen(
     onBack: () -> Unit,
@@ -130,6 +135,8 @@ fun SeerrDetailScreen(
     val inProgress = DiscoverRules.isInProgress(item?.requestProgress)
     val canSync = item != null && DiscoverRules.canSyncLibrary(item.status, item.requestIds, item.requestProgress)
     val listState = rememberLazyListState()
+    val defaultBringIntoView = LocalBringIntoViewSpec.current
+    val topHold = remember(defaultBringIntoView) { TopHoldBringIntoViewSpec(defaultBringIntoView) }
     val scrollToTop: () -> Unit = { scope.launch { listState.animateScrollToItem(0) } }
     LaunchedEffect(inProgress) {
         while (inProgress) {
@@ -148,80 +155,53 @@ fun SeerrDetailScreen(
                         modifier = Modifier.fillMaxSize().alpha(0.35f),
                     )
                 }
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 56.dp, top = 16.dp, end = 56.dp, bottom = Dimens.SafeVertical),
-                    verticalArrangement = Arrangement.spacedBy(40.dp),
-                ) {
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(36.dp),
-                        ) {
-                            item.posterUrl?.let {
-                                AsyncImage(
-                                    model = it,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(200.dp, 300.dp).clip(RoundedCornerShape(14.dp)),
-                                )
-                            }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(item.title, style = Type.Display, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    item.year?.let { Text(it.toString(), style = Type.Caption, color = dimContent()) }
-                                    item.rating?.let { Text(stringResource(R.string.seerr_rating, it), style = Type.Caption, color = dimContent()) }
-                                    if (watchable) AvailableToWatchPill() else StatusPill(item.status)
-                                }
-                                item.overview?.let {
-                                    Text(
-                                        it,
-                                        style = Type.Body,
-                                        color = Palette.TextDim,
-                                        maxLines = 6,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.fillMaxWidth(0.85f),
+                CompositionLocalProvider(LocalBringIntoViewSpec provides topHold) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize().onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) topHold.holdTop = false
+                            false
+                        },
+                        contentPadding = PaddingValues(start = 56.dp, top = 16.dp, end = 56.dp, bottom = Dimens.SafeVertical),
+                        verticalArrangement = Arrangement.spacedBy(40.dp),
+                    ) {
+                        item(key = "hero") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(36.dp),
+                            ) {
+                                item.posterUrl?.let {
+                                    AsyncImage(
+                                        model = it,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(160.dp, 240.dp).clip(RoundedCornerShape(14.dp)),
                                     )
                                 }
-                                notice?.let { ReleaseNoticeBanner(it) }
-                                if (!watchable) {
-                                    item.requestProgress?.takeIf(DiscoverRules::isInProgress)?.let { progress ->
-                                        DownloadProgressCard(progress, item.download)
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(item.title, style = Type.Display, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        item.year?.let { Text(it.toString(), style = Type.Caption, color = dimContent()) }
+                                        item.rating?.let { Text(stringResource(R.string.seerr_rating, it), style = Type.Caption, color = dimContent()) }
+                                        if (watchable) AvailableToWatchPill() else StatusPill(item.status)
                                     }
-                                }
-                                if (item.mediaType == DiscoverMediaType.MOVIE) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        modifier = Modifier.onPreviewKeyEvent { event ->
-                                            if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) scrollToTop()
-                                            false
-                                        },
-                                    ) {
-                                        if (watchable) {
-                                            WatchNowButton(onClick = { watchNow(true) })
-                                        } else if (item.status == MediaRequestStatus.NONE) {
-                                            MButton(
-                                                text = stringResource(R.string.seerr_request_movie),
-                                                icon = Icons.Rounded.Add,
-                                                style = ButtonStyle.PRIMARY,
-                                                onClick = viewModel::requestMovie,
-                                                modifier = Modifier.initialFocus(),
-                                                enabled = !state.requesting && !state.loadingServers,
-                                            )
-                                        }
-                                        item.trailerUrl?.let { url ->
-                                            MButton(
-                                                text = stringResource(R.string.action_watch_trailer),
-                                                icon = Icons.Rounded.Movie,
-                                                onClick = { trailerOverlay.play(context, url) },
-                                                modifier = Modifier.focusRequester(trailerOverlay.buttonFocus),
-                                            )
-                                        }
-                                        if (canSync) SyncLibraryButton(state, viewModel::syncLibrary)
+                                    item.overview?.let {
+                                        Text(
+                                            it,
+                                            style = Type.Body,
+                                            color = Palette.TextDim,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.fillMaxWidth(0.85f),
+                                        )
                                     }
-                                } else {
-                                    if (watchable || canSync) {
+                                    notice?.let { ReleaseNoticeBanner(it) }
+                                    if (!watchable) {
+                                        item.requestProgress?.takeIf(DiscoverRules::isInProgress)?.let { progress ->
+                                            DownloadProgressCard(progress, item.download)
+                                        }
+                                    }
+                                    if (item.mediaType == DiscoverMediaType.MOVIE) {
                                         Row(
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                             modifier = Modifier.onPreviewKeyEvent { event ->
@@ -229,51 +209,83 @@ fun SeerrDetailScreen(
                                                 false
                                             },
                                         ) {
-                                            if (watchable) WatchNowButton(onClick = { watchNow(false) })
+                                            if (watchable) {
+                                                WatchNowButton(onClick = { watchNow(true) })
+                                            } else if (item.status == MediaRequestStatus.NONE) {
+                                                MButton(
+                                                    text = stringResource(R.string.seerr_request_movie),
+                                                    icon = Icons.Rounded.Add,
+                                                    style = ButtonStyle.PRIMARY,
+                                                    onClick = viewModel::requestMovie,
+                                                    modifier = Modifier.initialFocus(),
+                                                    enabled = !state.requesting && !state.loadingServers,
+                                                )
+                                            }
+                                            item.trailerUrl?.let { url ->
+                                                MButton(
+                                                    text = stringResource(R.string.action_watch_trailer),
+                                                    icon = Icons.Rounded.Movie,
+                                                    onClick = { trailerOverlay.play(context, url) },
+                                                    modifier = Modifier.focusRequester(trailerOverlay.buttonFocus),
+                                                )
+                                            }
                                             if (canSync) SyncLibraryButton(state, viewModel::syncLibrary)
                                         }
+                                    } else {
+                                        if (watchable || canSync) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                modifier = Modifier.onPreviewKeyEvent { event ->
+                                                    if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) scrollToTop()
+                                                    false
+                                                },
+                                            ) {
+                                                if (watchable) WatchNowButton(onClick = { watchNow(false) })
+                                                if (canSync) SyncLibraryButton(state, viewModel::syncLibrary)
+                                            }
+                                        }
+                                        SeasonSelector(
+                                            seasons = item.seasons,
+                                            selected = state.selectedSeasons,
+                                            requesting = state.requesting || state.loadingServers,
+                                            trailerUrl = item.trailerUrl,
+                                            trailerFocus = trailerOverlay.buttonFocus,
+                                            onToggle = viewModel::toggleSeason,
+                                            onRequest = viewModel::requestSelectedSeasons,
+                                            onTrailer = { trailerOverlay.play(context, it) },
+                                            focusFirstOpen = !watchable,
+                                            modifier = Modifier.onPreviewKeyEvent { event ->
+                                                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) scrollToTop()
+                                                false
+                                            },
+                                        )
                                     }
-                                    SeasonSelector(
-                                        seasons = item.seasons,
-                                        selected = state.selectedSeasons,
-                                        requesting = state.requesting || state.loadingServers,
-                                        trailerUrl = item.trailerUrl,
-                                        trailerFocus = trailerOverlay.buttonFocus,
-                                        onToggle = viewModel::toggleSeason,
-                                        onRequest = viewModel::requestSelectedSeasons,
-                                        onTrailer = { trailerOverlay.play(context, it) },
-                                        focusFirstOpen = !watchable,
-                                        modifier = Modifier.onPreviewKeyEvent { event ->
-                                            if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) scrollToTop()
-                                            false
-                                        },
-                                    )
-                                }
-                                if (DiscoverRules.canRemoveTitle(item.requestIds, item.mediaId, item.status)) {
-                                    MButton(
-                                        text = stringResource(
-                                            if (item.requestIds.isNotEmpty()) R.string.seerr_cancel_request else R.string.seerr_delete_media,
-                                        ),
-                                        style = ButtonStyle.DANGER,
-                                        onClick = viewModel::askCancelRequest,
-                                        enabled = !state.cancelling,
-                                    )
-                                }
-                                if (state.requested) {
-                                    Text(stringResource(R.string.seerr_request_sent), style = Type.Caption, color = Palette.Success)
-                                }
-                                state.requestError?.let {
-                                    Text(
-                                        stringResource(R.string.seerr_request_failed, context.errorText(it)),
-                                        style = Type.Caption,
-                                        color = Palette.Live,
-                                    )
+                                    if (DiscoverRules.canRemoveTitle(item.requestIds, item.mediaId, item.status)) {
+                                        MButton(
+                                            text = stringResource(
+                                                if (item.requestIds.isNotEmpty()) R.string.seerr_cancel_request else R.string.seerr_delete_media,
+                                            ),
+                                            style = ButtonStyle.DANGER,
+                                            onClick = viewModel::askCancelRequest,
+                                            enabled = !state.cancelling,
+                                        )
+                                    }
+                                    if (state.requested) {
+                                        Text(stringResource(R.string.seerr_request_sent), style = Type.Caption, color = Palette.Success)
+                                    }
+                                    state.requestError?.let {
+                                        Text(
+                                            stringResource(R.string.seerr_request_failed, context.errorText(it)),
+                                            style = Type.Caption,
+                                            color = Palette.Live,
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
-                    creditRows(item.cast, state.similar) { title ->
-                        title.id.toIntOrNull()?.let { onOpenTitle(if (title.isMovie) DiscoverMediaType.MOVIE else DiscoverMediaType.TV, it) }
+                        creditRows(item.cast, state.similar) { title ->
+                            title.id.toIntOrNull()?.let { onOpenTitle(if (title.isMovie) DiscoverMediaType.MOVIE else DiscoverMediaType.TV, it) }
+                        }
                     }
                 }
             }
@@ -408,6 +420,18 @@ private fun WatchNowButton(onClick: () -> Unit) {
         onClick = onClick,
         modifier = Modifier.initialFocus(),
     )
+}
+
+/**
+ * Keeps the title page at its top until the viewer first presses Down. Focusing the hero's buttons would otherwise
+ * slide the list down and clip the title. Rows that start below the top edge still scroll into view as usual.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+private class TopHoldBringIntoViewSpec(private val base: BringIntoViewSpec) : BringIntoViewSpec {
+    var holdTop = true
+
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+        if (holdTop && offset < containerSize) 0f else base.calculateScrollDistance(offset, size, containerSize)
 }
 
 /** A prominent note on a title that is not out online yet, or only just left the cinemas. */

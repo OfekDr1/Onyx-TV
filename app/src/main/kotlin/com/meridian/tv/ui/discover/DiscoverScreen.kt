@@ -276,17 +276,16 @@ private fun LazyListScope.genreBrowse(
     })
 }
 
-/** One row of Discover, loaded from its shelf. [hideWhenEmpty] drops the row once it has loaded with no titles. */
+/** One row of Discover, loaded from its shelf. A row that has loaded with no titles, or failed, is left out. */
 private fun LazyListScope.shelf(
     state: DiscoverUiState,
     viewModel: DiscoverViewModel,
     actions: HomeActions,
     id: DiscoverShelfId,
     title: @Composable () -> String,
-    hideWhenEmpty: Boolean = false,
 ) {
     val shelf = state.shelves[id]
-    if (hideWhenEmpty && shelf?.items?.isEmpty() == true) return
+    if (shelf?.items?.isEmpty() == true) return
     item(key = id.name) {
         DiscoverShelf(
             keyPrefix = id.name,

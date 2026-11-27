@@ -62,6 +62,23 @@ class SeerrMappingTest {
     }
 
     @Test
+    fun discoverItemsWithoutMediaTypeTakeTheTypeOfTheirEndpoint() {
+        val discover = """
+            {"page":1,"totalPages":2,"results":[
+              {"id":603,"title":"The Matrix","voteAverage":8.2},
+              {"id":604,"mediaType":"","title":"Reloaded"},
+              {"id":1399,"name":"Game of Thrones","mediaType":null}
+            ]}
+        """.trimIndent()
+        val dto = json.decodeFromString(SeerrPageDto.serializer(), discover)
+
+        val movies = SeerrMapper.page(dto, DiscoverMediaType.MOVIE).items
+        assertEquals(listOf(603, 604, 1399), movies.map { it.tmdbId })
+        assertEquals(listOf(DiscoverMediaType.MOVIE, DiscoverMediaType.MOVIE, DiscoverMediaType.MOVIE), movies.map { it.mediaType })
+        assertEquals(listOf(DiscoverMediaType.TV, DiscoverMediaType.TV, DiscoverMediaType.TV), SeerrMapper.page(dto, DiscoverMediaType.TV).items.map { it.mediaType })
+    }
+
+    @Test
     fun peopleAreLeftOutOfResults() {
         val page = SeerrMapper.page(json.decodeFromString(SeerrPageDto.serializer(), search))
         assertEquals(listOf(603, 1399, 12, 13), page.items.map { it.tmdbId })
