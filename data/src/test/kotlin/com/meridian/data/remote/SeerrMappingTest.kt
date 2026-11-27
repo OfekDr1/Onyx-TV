@@ -248,6 +248,18 @@ class SeerrMappingTest {
     }
 
     @Test
+    fun dockerBridgeAddressesAreResolvedToTheSeerrHost() {
+        val seerr = "http://192.168.68.10:5055"
+
+        assertEquals("http://192.168.68.10:7878", ArrUrls.resolve("172.17.0.3", 7878, false, null, seerr))
+        assertEquals("http://192.168.68.10:8989/sonarr", ArrUrls.resolve("172.31.255.1", 8989, false, "sonarr", seerr))
+        assertEquals("http://192.168.68.10:7878", ArrUrls.resolve("10.0.0.7", 7878, false, null, seerr))
+        assertEquals("http://10.0.0.7:7878", ArrUrls.resolve("10.0.0.7", 7878, false, null, "http://nas.local:5055"))
+        assertEquals("http://172.15.0.2:7878", ArrUrls.resolve("172.15.0.2", 7878, false, null, seerr))
+        assertEquals("http://172.32.0.2:7878", ArrUrls.resolve("172.32.0.2", 7878, false, null, seerr))
+    }
+
+    @Test
     fun requestsWithoutSizesStillShowTimeLeftAndNoProgress() {
         val dto = json.decodeFromString(
             SeerrMediaRequestDto.serializer(),

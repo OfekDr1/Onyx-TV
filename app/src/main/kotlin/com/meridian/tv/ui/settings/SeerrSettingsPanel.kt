@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import com.meridian.domain.model.SeerrSettings
+import com.meridian.domain.model.SeerrUser
 import com.meridian.tv.R
 import com.meridian.tv.ui.components.ButtonStyle
 import com.meridian.tv.ui.components.MButton
@@ -36,9 +37,12 @@ import com.meridian.tv.ui.util.errorText
 internal fun SeerrPanel(
     seerr: SeerrSettings?,
     test: SeerrTestState,
+    users: List<SeerrUser>,
+    selectedUserId: Int?,
     onConfigure: () -> Unit,
     onTest: () -> Unit,
     onDisconnect: () -> Unit,
+    onPickUser: () -> Unit,
 ) {
     Panel(stringResource(R.string.settings_seerr)) {
         if (seerr == null) {
@@ -83,6 +87,13 @@ internal fun SeerrPanel(
                     modifier = Modifier.focusMemory("seerr-disconnect"),
                 )
             }
+            ValueRow(
+                title = stringResource(R.string.settings_seerr_user),
+                value = users.firstOrNull { it.id == selectedUserId }?.displayName
+                    ?: stringResource(R.string.settings_seerr_user_auto),
+                onClick = onPickUser,
+                modifier = Modifier.focusMemory("seerr-user"),
+            )
             SeerrTestLine(test)
         }
     }

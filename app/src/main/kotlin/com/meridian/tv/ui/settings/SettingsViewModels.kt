@@ -15,6 +15,7 @@ import com.meridian.domain.model.KeyBindings
 import com.meridian.domain.model.Outcome
 import com.meridian.domain.model.RemoteKey
 import com.meridian.domain.model.SeerrSettings
+import com.meridian.domain.model.SeerrUser
 import com.meridian.domain.model.SourceDraft
 import com.meridian.domain.model.SourceField
 import com.meridian.domain.model.SourceType
@@ -32,6 +33,7 @@ import com.meridian.domain.usecase.ObserveSeerrSettingsUseCase
 import com.meridian.domain.usecase.ObserveSettingsUseCase
 import com.meridian.domain.usecase.ObserveSourcesUseCase
 import com.meridian.domain.usecase.SaveSeerrSettingsUseCase
+import com.meridian.domain.usecase.SeerrUsersUseCase
 import com.meridian.domain.usecase.TestSeerrConnectionUseCase
 import com.meridian.domain.usecase.ObserveSyncStatusUseCase
 import com.meridian.domain.usecase.RecordingStorageOptionsUseCase
@@ -94,6 +96,7 @@ class SettingsViewModel @Inject constructor(
     private val saveSeerrUseCase: SaveSeerrSettingsUseCase,
     private val disconnectSeerrUseCase: DisconnectSeerrUseCase,
     private val testSeerrUseCase: TestSeerrConnectionUseCase,
+    private val seerrUsers: SeerrUsersUseCase,
     private val dispatchers: AppDispatchers,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
@@ -105,11 +108,22 @@ class SettingsViewModel @Inject constructor(
     private val _seerrTest = MutableStateFlow<SeerrTestState>(SeerrTestState.Idle)
     val seerrTest: StateFlow<SeerrTestState> = _seerrTest.asStateFlow()
 
+    private val _seerrUserList = MutableStateFlow<List<SeerrUser>>(emptyList())
+
+    /** The Seerr users offered for requests. Empty until [loadSeerrUsers] has run. */
+    val seerrUserList: StateFlow<List<SeerrUser>> = _seerrUserList.asStateFlow()
+
+    /** The Seerr user requests are made as. Null means Seerr's default, which is also what "Auto" stores. */
+    val seerrUserId: StateFlow<Int?> = seerrUsers.selectedUserId().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     /** Stores the Seerr address and key. [onDone] receives false when they are not usable. */
     fun saveSeerrSettings(serverUrl: String, apiKey: String, onDone: (Boolean) -> Unit) {
         viewModelScope.launch {
             val saved = saveSeerrUseCase(serverUrl, apiKey) is Outcome.Ok
-            if (saved) _seerrTest.value = SeerrTestState.Idle
+            if (saved) {
+                _seerrTest.value = SeerrTestState.Idle
+                loadSeerrUsers()
+            }
             onDone(saved)
         }
     }
@@ -122,6 +136,7 @@ class SettingsViewModel @Inject constructor(
                 is Outcome.Ok -> SeerrTestState.Connected(result.value)
                 is Outcome.Err -> SeerrTestState.Failed(result.error)
             }
+            loadSeerrUsers()
         }
     }
 
@@ -129,7 +144,18 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             disconnectSeerrUseCase()
             _seerrTest.value = SeerrTestState.Idle
+            _seerrUserList.value = emptyList()
         }
+    }
+
+    /** Fetches the Seerr users for the picker. A failed fetch leaves the list as it was. */
+    fun loadSeerrUsers() {
+        viewModelScope.launch { _seerrUserList.value = seerrUsers.list().ifEmpty { _seerrUserList.value } }
+    }
+
+    /** Requests will be made as [userId]; null goes back to Seerr's default. */
+    fun setSeerrUser(userId: Int?) {
+        viewModelScope.launch { seerrUsers.select(userId) }
     }
 
     private val _volumes = MutableStateFlow<List<StorageVolume>?>(null)

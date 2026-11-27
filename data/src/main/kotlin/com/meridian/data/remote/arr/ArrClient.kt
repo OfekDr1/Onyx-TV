@@ -1,5 +1,6 @@
 package com.meridian.data.remote.arr
 
+import android.util.Log
 import com.meridian.data.common.AppException
 import com.meridian.data.common.httpError
 import com.meridian.data.remote.seerr.SeerrApiFactory
@@ -36,32 +37,79 @@ class ArrClient @Inject constructor(
     suspend fun queuedFor(settings: SeerrSettings, isMovie: Boolean, tmdbId: Int): List<ArrQueueRecordDto> {
         val connections = ignoringFailures(emptyList<ArrConnection>()) { connections(settings, isMovie) }
         return connections.flatMap { connection ->
-            ignoringFailures(emptyList<ArrQueueRecordDto>()) { queue(connection, isMovie) }
-        }.filter { ArrMapper.tmdbIdOf(it) == tmdbId }
-    }
-
-    /**
-     * Deletes the title, with its files, from every server that holds it. Deleting cancels its download.
-     * A title that no server holds is already removed. Stops at the first failure.
-     */
-    suspend fun removeTitle(settings: SeerrSettings, isMovie: Boolean, tmdbId: Int) {
-        connections(settings, isMovie).forEach { connection ->
-            val titles = api.titles(titlesUrl(connection, isMovie, tmdbId), connection.apiKey)
-            titles.filter { it.tmdbId == tmdbId }.forEach { title ->
-                val id = title.id ?: return@forEach
-                val url = "${connection.baseUrl}/api/v3/${kind(isMovie)}/$id?deleteFiles=true"
-                val response = api.deleteTitle(url, connection.apiKey)
-                if (!response.isSuccessful && response.code() != HTTP_NOT_FOUND) {
-                    throw AppException(httpError(response.code()))
-                }
-            }
+            ignoringFailures(emptyList<ArrQueueRecordDto>()) { queueMatches(connection, isMovie, tmdbId) }
         }
     }
 
-    private suspend fun queue(connection: ArrConnection, isMovie: Boolean): List<ArrQueueRecordDto> {
-        val include = if (isMovie) "includeUnknownMovieItems" else "includeUnknownSeriesItems"
-        val url = "${connection.baseUrl}/api/v3/queue?$include=true&pageSize=$QUEUE_PAGE_SIZE"
-        return api.queue(url, connection.apiKey).records
+    /**
+     * Removes the title from every server that holds it, with its files. For each server the title's
+     * queue entry is removed first, with its torrent or download, and then the title itself. A step that
+     * fails does not stop the others; the first failure is thrown once every server has been tried.
+     */
+    suspend fun removeTitle(settings: SeerrSettings, isMovie: Boolean, tmdbId: Int) {
+        var failure: Throwable? = null
+        suspend fun step(block: suspend () -> Unit) {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (failure == null) failure = e
+            }
+        }
+        connections(settings, isMovie).forEach { connection ->
+            var queued = emptyList<ArrQueueRecordDto>()
+            step { queued = queueMatches(connection, isMovie, tmdbId) }
+            queued.forEach { record ->
+                record.id?.let { id ->
+                    step { delete("${connection.baseUrl}/api/v3/queue/$id?removeFromClient=true&blocklist=false", connection) }
+                }
+            }
+            step {
+                titlesOf(connection, isMovie, tmdbId).forEach { title ->
+                    title.id?.let { id ->
+                        step { delete("${connection.baseUrl}/api/v3/${kind(isMovie)}/$id?deleteFiles=true", connection) }
+                    }
+                }
+            }
+        }
+        failure?.let { throw it }
+    }
+
+    /** The queue entries that belong to [tmdbId] on one server, by its TMDB id or by the server's own id for the title. */
+    private suspend fun queueMatches(connection: ArrConnection, isMovie: Boolean, tmdbId: Int): List<ArrQueueRecordDto> {
+        val internalId = titlesOf(connection, isMovie, tmdbId).firstOrNull()?.id
+        val include = if (isMovie) "includeMovie=true&includeUnknownMovieItems=true" else "includeSeries=true&includeUnknownSeriesItems=true"
+        val url = "${connection.baseUrl}/api/v3/queue?$include&pageSize=$QUEUE_PAGE_SIZE"
+        val response = api.queue(url, connection.apiKey)
+        val records = response.body()?.records.orEmpty()
+        val matched = records.filter { record ->
+            ArrMapper.tmdbIdOf(record) == tmdbId || (internalId != null && internalIdOf(record, isMovie) == internalId)
+        }
+        Log.d(
+            "SeerrETA",
+            "arrUrl=${connection.baseUrl} status=${response.code()} queue=${records.size} " +
+                "tmdbId=$tmdbId arrId=$internalId matched=${matched.map { it.id }}",
+        )
+        if (!response.isSuccessful) {
+            Log.e("SeerrETA", "arrUrl=${connection.baseUrl} queue failed with status=${response.code()}")
+            throw AppException(httpError(response.code()))
+        }
+        return matched
+    }
+
+    private fun internalIdOf(record: ArrQueueRecordDto, isMovie: Boolean): Int? = if (isMovie) record.movieId else record.seriesId
+
+    /** The titles on one server that match [tmdbId]. Sonarr lists every series, so the TMDB id is checked here too. */
+    private suspend fun titlesOf(connection: ArrConnection, isMovie: Boolean, tmdbId: Int): List<ArrTitleDto> =
+        api.titles(titlesUrl(connection, isMovie, tmdbId), connection.apiKey).filter { it.tmdbId == tmdbId }
+
+    /** Deletes one item. A 404 means it is already gone, which counts as deleted. */
+    private suspend fun delete(url: String, connection: ArrConnection) {
+        val response = api.delete(url, connection.apiKey)
+        if (!response.isSuccessful && response.code() != HTTP_NOT_FOUND) {
+            throw AppException(httpError(response.code()))
+        }
     }
 
     private fun titlesUrl(connection: ArrConnection, isMovie: Boolean, tmdbId: Int): String =
@@ -75,6 +123,7 @@ class ArrClient @Inject constructor(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
+        Log.e("SeerrETA", "Arr request failed: ${e.message}", e)
         fallback
     }
 

@@ -7,19 +7,24 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.meridian.domain.model.PlaybackRequest
+import com.meridian.domain.usecase.LastChannelStartUseCase
 import com.meridian.tv.player.PlayerScreen
 import com.meridian.tv.ui.home.HomeActions
 import com.meridian.tv.ui.home.HomeShell
@@ -31,9 +36,25 @@ import com.meridian.tv.ui.settings.SourceEditorScreen
 import com.meridian.tv.ui.theme.Palette
 import com.meridian.tv.ui.vod.MovieDetailScreen
 import com.meridian.tv.ui.vod.SeriesDetailScreen
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+
+@HiltViewModel
+class StartupViewModel @Inject constructor(private val lastChannel: LastChannelStartUseCase) : ViewModel() {
+    suspend fun lastChannelRequest(): PlaybackRequest.Live? = lastChannel()
+}
 
 @Composable
 fun AppNavigation(navController: NavHostController = rememberNavController()) {
+    val startup: StartupViewModel = hiltViewModel()
+    var startupHandled by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!startupHandled) {
+            startupHandled = true
+            // Opened over Home, which starts on Live TV, so Back returns to Live TV instead of leaving the app.
+            startup.lastChannelRequest()?.let { navController.navigate(Routes.player(it)) }
+        }
+    }
     val actions = remember(navController) {
         HomeActions(
             play = { request ->

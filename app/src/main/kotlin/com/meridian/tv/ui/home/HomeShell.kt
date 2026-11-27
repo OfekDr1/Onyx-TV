@@ -117,10 +117,11 @@ enum class Section(val icon: ImageVector, @param:StringRes val label: Int) {
     companion object {
         /**
          * Where a fresh launch should land: on the screen chosen in Settings when what it shows
-         * has been set up, otherwise on whatever content exists, otherwise on setup.
+         * has been set up, otherwise on whatever content exists, otherwise on setup. The last watched
+         * channel option lands on Live TV; the app opens that channel on top of it when it can.
          */
         fun startFor(preferred: StartScreen, hasSource: Boolean, hasLibrary: Boolean): Section = when {
-            preferred == StartScreen.LIVE_TV && hasSource -> LIVE
+            (preferred == StartScreen.LIVE_TV || preferred == StartScreen.LAST_CHANNEL) && hasSource -> LIVE
             preferred == StartScreen.GUIDE && hasSource -> GUIDE
             preferred == StartScreen.VOD && hasLibrary -> HOME
             hasLibrary -> HOME

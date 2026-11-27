@@ -124,6 +124,9 @@ interface SeerrApi {
     @GET("api/v1/service/sonarr/{sonarrId}")
     suspend fun sonarrServer(@Path("sonarrId") sonarrId: Int): SeerrServiceDto
 
+    @GET("api/v1/user")
+    suspend fun getUsers(@Query("take") take: Int = 50): SeerrUserPageDto
+
     @GET("api/v1/settings/radarr")
     suspend fun radarrSettings(): List<SeerrServiceDto>
 

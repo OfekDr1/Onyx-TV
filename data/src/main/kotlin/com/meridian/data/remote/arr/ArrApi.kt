@@ -17,10 +17,10 @@ interface ArrApi {
     suspend fun titles(@Url url: String, @Header(API_KEY_HEADER) apiKey: String): List<ArrTitleDto>
 
     @GET
-    suspend fun queue(@Url url: String, @Header(API_KEY_HEADER) apiKey: String): ArrQueuePageDto
+    suspend fun queue(@Url url: String, @Header(API_KEY_HEADER) apiKey: String): Response<ArrQueuePageDto>
 
     @DELETE
-    suspend fun deleteTitle(@Url url: String, @Header(API_KEY_HEADER) apiKey: String): Response<Void>
+    suspend fun delete(@Url url: String, @Header(API_KEY_HEADER) apiKey: String): Response<Void>
 }
 
 private const val API_KEY_HEADER = "X-Api-Key"
@@ -38,9 +38,15 @@ data class ArrQueuePageDto(
     @SerialName("records") val records: List<ArrQueueRecordDto> = emptyList(),
 )
 
-/** One download in a queue. Sizes are in bytes; the movie or series it belongs to is named when Radarr or Sonarr knows it. */
+/**
+ * One download in a queue. [id] is the queue entry's own id, which removes it. Sizes are in bytes; the movie or
+ * series it belongs to is named by [movie] or [series] when Radarr or Sonarr knows it, or by [movieId] or [seriesId].
+ */
 @Serializable
 data class ArrQueueRecordDto(
+    @SerialName("id") val id: Int? = null,
+    @SerialName("movieId") val movieId: Int? = null,
+    @SerialName("seriesId") val seriesId: Int? = null,
     @SerialName("size") val size: Double? = null,
     @SerialName("sizeleft") val sizeLeft: Double? = null,
     @SerialName("timeleft") val timeLeft: String? = null,

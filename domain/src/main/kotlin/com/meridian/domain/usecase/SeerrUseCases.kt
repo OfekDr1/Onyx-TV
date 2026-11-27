@@ -14,6 +14,7 @@ import com.meridian.domain.model.SeerrGenre
 import com.meridian.domain.model.SeerrRequestOptions
 import com.meridian.domain.model.SeerrServer
 import com.meridian.domain.model.SeerrSettings
+import com.meridian.domain.model.SeerrUser
 import com.meridian.domain.model.getOrNull
 import com.meridian.domain.repository.JellyfinRepository
 import com.meridian.domain.repository.SeerrRepository
@@ -22,6 +23,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 class ObserveSeerrSettingsUseCase @Inject constructor(private val seerr: SeerrRepository) {
@@ -32,10 +34,14 @@ class ObserveSeerrSettingsUseCase @Inject constructor(private val seerr: SeerrRe
 }
 
 /** Normalizes and checks the address before storing it. */
-class SaveSeerrSettingsUseCase @Inject constructor(private val seerr: SeerrRepository) {
+class SaveSeerrSettingsUseCase @Inject constructor(
+    private val seerr: SeerrRepository,
+    private val users: SeerrUsersUseCase,
+) {
     suspend operator fun invoke(serverUrl: String, apiKey: String): Outcome<SeerrSettings> {
         val settings = normalize(serverUrl, apiKey) ?: return Outcome.Err(AppError.InvalidInput)
         seerr.save(settings)
+        users.autoSelect()
         return Outcome.Ok(settings)
     }
 
@@ -49,11 +55,43 @@ class SaveSeerrSettingsUseCase @Inject constructor(private val seerr: SeerrRepos
     }
 }
 
-class TestSeerrConnectionUseCase @Inject constructor(private val seerr: SeerrRepository) {
-    /** Returns the server version on success. */
+class TestSeerrConnectionUseCase @Inject constructor(
+    private val seerr: SeerrRepository,
+    private val users: SeerrUsersUseCase,
+) {
+    /** Returns the server version on success. A successful check also re-selects the Seerr user. */
     suspend operator fun invoke(serverUrl: String, apiKey: String): Outcome<String?> {
         val settings = SaveSeerrSettingsUseCase.normalize(serverUrl, apiKey) ?: return Outcome.Err(AppError.InvalidInput)
-        return seerr.testConnection(settings)
+        val result = seerr.testConnection(settings)
+        if (result is Outcome.Ok) users.autoSelect()
+        return result
+    }
+}
+
+/** Lists the Seerr users and chooses which one requests are made as. */
+class SeerrUsersUseCase @Inject constructor(
+    private val seerr: SeerrRepository,
+    private val jellyfin: JellyfinRepository,
+) {
+    fun selectedUserId(): Flow<Int?> = seerr.observeUserId()
+
+    suspend fun list(): List<SeerrUser> = seerr.users().getOrNull().orEmpty()
+
+    suspend fun select(userId: Int?) = seerr.saveUserId(userId)
+
+    /**
+     * Selects the Seerr user whose Jellyfin, Seerr or display name matches the signed-in Jellyfin user.
+     * When nothing matches, a selection that Seerr no longer lists is cleared so Seerr's default applies.
+     */
+    suspend fun autoSelect() {
+        val users = seerr.users().getOrNull() ?: return
+        val name = jellyfin.currentSession()?.userName.orEmpty()
+        val match = users.firstOrNull { it.isNamed(name) }
+        val current = seerr.observeUserId().first()
+        when {
+            match != null -> seerr.saveUserId(match.id)
+            current != null && users.none { it.id == current } -> seerr.saveUserId(null)
+        }
     }
 }
 
@@ -62,7 +100,10 @@ class DisconnectSeerrUseCase @Inject constructor(private val seerr: SeerrReposit
 }
 
 /** Everything the Discover screen browses, one call per shelf. */
-class DiscoverCatalogUseCase @Inject constructor(private val seerr: SeerrRepository) {
+class DiscoverCatalogUseCase @Inject constructor(
+    private val seerr: SeerrRepository,
+    private val users: SeerrUsersUseCase,
+) {
     suspend fun trending(page: Int = 1): Outcome<DiscoverPage> = seerr.trending(page)
 
     suspend fun feed(source: DiscoverSource, page: Int): Outcome<DiscoverPage> = seerr.feed(source, page)
@@ -84,6 +125,7 @@ class DiscoverCatalogUseCase @Inject constructor(private val seerr: SeerrReposit
         seasons: List<Int>,
         options: SeerrRequestOptions,
     ): Outcome<SeerrCreatedRequest> {
+        if (seerr.observeUserId().first() == null) users.autoSelect()
         val created = when (val result = seerr.request(type, tmdbId, seasons, options)) {
             is Outcome.Ok -> result.value
             is Outcome.Err -> return result
@@ -99,17 +141,19 @@ class DiscoverCatalogUseCase @Inject constructor(private val seerr: SeerrReposit
     suspend fun cancel(requestIds: List<Int>): Outcome<Unit> = seerr.cancel(requestIds)
 
     /**
-     * Clears Seerr's media files and record when Seerr has a record, then removes the title from Radarr or
-     * Sonarr directly, which cancels its download even while Seerr still reports it. Stops at the first failure.
+     * Removes the title from Radarr or Sonarr directly, which cancels its download even while Seerr still
+     * reports it. Seerr's own files and record are cleared too, but a failure there never stops the Arr removal.
+     * The Arr failure is reported first, then the Seerr one.
      */
     suspend fun deleteFromArr(mediaId: Int?, tmdbId: Int, isMovie: Boolean): Outcome<Unit> {
-        if (mediaId != null) {
+        val seerrResult = if (mediaId == null) {
+            Outcome.Ok(Unit)
+        } else {
             val files = seerr.deleteMediaFile(mediaId)
-            if (files is Outcome.Err) return files
-            val record = seerr.deleteMedia(mediaId)
-            if (record is Outcome.Err) return record
+            if (files is Outcome.Err) files else seerr.deleteMedia(mediaId)
         }
-        return seerr.removeFromArr(tmdbId, isMovie)
+        val arrResult = seerr.removeFromArr(tmdbId, isMovie)
+        return if (arrResult is Outcome.Err) arrResult else seerrResult
     }
 
     private companion object {

@@ -151,6 +151,14 @@ class FakeSettingsRepository(initial: AppSettings = AppSettings()) : SettingsRep
 
     override suspend fun setLastChannelId(sourceId: Long, channelId: String) = Unit
 
+    var lastWatched: String? = null
+
+    override suspend fun lastWatchedChannelId(): String? = lastWatched
+
+    override suspend fun setLastWatchedChannelId(channelId: String) {
+        lastWatched = channelId
+    }
+
     override suspend fun liveGroup(sourceId: Long): ChannelGroup = ChannelGroup.All
 
     override suspend fun setLiveGroup(sourceId: Long, group: ChannelGroup) = Unit

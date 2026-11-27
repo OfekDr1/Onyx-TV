@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,6 +84,11 @@ fun SettingsScreen(actions: HomeActions, viewModel: SettingsViewModel = hiltView
     var seerrEditing by remember { mutableStateOf(false) }
     val seerr by viewModel.seerr.collectAsStateWithLifecycle()
     val seerrTest by viewModel.seerrTest.collectAsStateWithLifecycle()
+    val seerrUsers by viewModel.seerrUserList.collectAsStateWithLifecycle()
+    val seerrUserId by viewModel.seerrUserId.collectAsStateWithLifecycle()
+    LaunchedEffect(seerr != null) {
+        if (seerr != null) viewModel.loadSeerrUsers()
+    }
     val context = LocalContext.current
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -199,9 +205,12 @@ fun SettingsScreen(actions: HomeActions, viewModel: SettingsViewModel = hiltView
                 SeerrPanel(
                     seerr = seerr,
                     test = seerrTest,
+                    users = seerrUsers,
+                    selectedUserId = seerrUserId,
                     onConfigure = { seerrEditing = true },
                     onTest = viewModel::testSeerrConnection,
                     onDisconnect = viewModel::disconnectSeerr,
+                    onPickUser = { editing = PreferenceDialog.SeerrUserChoice },
                 )
                 Panel(stringResource(R.string.settings_sync)) {
                     ListRow({ viewModel.setAutoSync(!settings.autoSyncOnLaunch) }, Modifier.focusMemory("auto-sync")) {
@@ -269,6 +278,8 @@ fun SettingsScreen(actions: HomeActions, viewModel: SettingsViewModel = hiltView
             onStorageError = { storageError = it },
             onBrowse = browseFolders,
             onDismiss = { editing = null },
+            seerrUsers = seerrUsers,
+            seerrUserId = seerrUserId,
         )
     }
     if (seerrEditing) {

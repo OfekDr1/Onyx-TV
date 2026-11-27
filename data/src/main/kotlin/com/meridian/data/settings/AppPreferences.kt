@@ -58,10 +58,20 @@ class AppPreferences @Inject constructor(
         }
     }
 
+    /** The Seerr user requests are made as, or null for Seerr's default. */
+    val seerrUserId: Flow<Int?> = store.data.map { it[SEERR_USER_ID] }.distinctUntilChanged()
+
+    suspend fun saveSeerrUserId(userId: Int?) {
+        store.edit { prefs ->
+            if (userId == null) prefs.remove(SEERR_USER_ID) else prefs[SEERR_USER_ID] = userId
+        }
+    }
+
     suspend fun clearSeerr() {
         store.edit { prefs ->
             prefs.remove(SEERR_URL)
             prefs.remove(SEERR_KEY)
+            prefs.remove(SEERR_USER_ID)
         }
     }
 
@@ -163,6 +173,12 @@ class AppPreferences @Inject constructor(
         store.edit { it[stringPreferencesKey(LAST_CHANNEL_PREFIX + sourceId)] = channelId }
     }
 
+    override suspend fun lastWatchedChannelId(): String? = store.data.first()[LAST_WATCHED_CHANNEL]
+
+    override suspend fun setLastWatchedChannelId(channelId: String) {
+        store.edit { it[LAST_WATCHED_CHANNEL] = channelId }
+    }
+
     override suspend fun liveGroup(sourceId: Long): ChannelGroup =
         ChannelGroup.decode(store.data.first()[stringPreferencesKey(LIVE_GROUP_PREFIX + sourceId)])
 
@@ -202,6 +218,8 @@ class AppPreferences @Inject constructor(
         val JF_TOKEN = stringPreferencesKey("jellyfin_token")
         val SEERR_URL = stringPreferencesKey("seerr_server_url")
         val SEERR_KEY = stringPreferencesKey("seerr_api_key")
+        val SEERR_USER_ID = intPreferencesKey("seerr_user_id")
+        val LAST_WATCHED_CHANNEL = stringPreferencesKey("last_watched_channel_id")
         val LIBRARY_SYNCED_AT = longPreferencesKey("library_synced_at")
         val LANGUAGE = stringPreferencesKey("language")
         val AUTO_SYNC = booleanPreferencesKey("auto_sync_on_launch")

@@ -10,6 +10,7 @@ import com.meridian.domain.model.MyRequest
 import com.meridian.domain.model.SeerrQualityProfile
 import com.meridian.domain.model.SeerrRootFolder
 import com.meridian.domain.model.SeerrServer
+import com.meridian.domain.model.SeerrUser
 import com.meridian.domain.model.TvSeason
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
@@ -72,6 +73,14 @@ object SeerrMapper {
             status = it.status,
         )
     }
+
+    fun user(dto: SeerrUserDto): SeerrUser = SeerrUser(
+        id = dto.id,
+        displayName = listOf(dto.displayName, dto.username, dto.jellyfinUsername, dto.email)
+            .firstOrNull { !it.isNullOrBlank() } ?: "#${dto.id}",
+        username = dto.username?.takeIf { it.isNotBlank() },
+        jellyfinUsername = dto.jellyfinUsername?.takeIf { it.isNotBlank() },
+    )
 
     /** A Radarr or Sonarr server with its profiles and root folders. Entries without an id are left out. */
     fun server(dto: SeerrServiceDto): SeerrServer = SeerrServer(

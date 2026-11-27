@@ -26,6 +26,7 @@ import com.meridian.domain.model.SeerrQualityProfile
 import com.meridian.domain.model.SeerrRequestOptions
 import com.meridian.domain.model.SeerrServer
 import com.meridian.domain.model.SeerrSettings
+import com.meridian.domain.model.SeerrUser
 import com.meridian.domain.repository.SeerrRepository
 import com.meridian.domain.util.AppDispatchers
 import java.util.Locale
@@ -197,6 +198,14 @@ class SeerrRepositoryImpl @Inject constructor(
         )
     }
 
+    override suspend fun users(): Outcome<List<SeerrUser>> = call {
+        getUsers().results.map(SeerrMapper::user)
+    }
+
+    override fun observeUserId(): Flow<Int?> = preferences.seerrUserId
+
+    override suspend fun saveUserId(userId: Int?) = preferences.saveSeerrUserId(userId)
+
     override suspend fun request(
         type: DiscoverMediaType,
         tmdbId: Int,
@@ -210,6 +219,7 @@ class SeerrRepositoryImpl @Inject constructor(
             serverId = options.serverId,
             profileId = options.profileId,
             rootFolder = options.rootFolder,
+            userId = preferences.seerrUserId.first(),
         )
         val response = createRequest(body)
         if (!response.isSuccessful) throw AppException(httpError(response.code()))
@@ -225,21 +235,19 @@ class SeerrRepositoryImpl @Inject constructor(
     override suspend fun cancel(requestIds: List<Int>): Outcome<Unit> = call {
         requestIds.forEach { id ->
             val response = deleteRequest(id)
-            if (!response.isSuccessful) throw AppException(httpError(response.code()))
+            if (!response.isSuccessful && !response.isNonFatalDelete()) throw AppException(httpError(response.code()))
         }
     }
 
     override suspend fun deleteMediaFile(mediaId: Int): Outcome<Unit> = call {
         val response = deleteMediaFile(mediaId)
         // 409 means Seerr still has the title downloading or has no files yet, so there is nothing to delete.
-        if (!response.isSuccessful && response.code() != HTTP_NOT_FOUND && response.code() != HTTP_CONFLICT) {
-            throw AppException(httpError(response.code()))
-        }
+        if (!response.isSuccessful && !response.isNonFatalDelete()) throw AppException(httpError(response.code()))
     }
 
     override suspend fun deleteMedia(mediaId: Int): Outcome<Unit> = call {
         val response = deleteMedia(mediaId)
-        if (!response.isSuccessful && response.code() != HTTP_NOT_FOUND) throw AppException(httpError(response.code()))
+        if (!response.isSuccessful && !response.isNonFatalDelete()) throw AppException(httpError(response.code()))
     }
 
     override suspend fun removeFromArr(tmdbId: Int, isMovie: Boolean): Outcome<Unit> = withContext(dispatchers.io) {
@@ -267,3 +275,10 @@ class SeerrRepositoryImpl @Inject constructor(
 
 private const val HTTP_NOT_FOUND = 404
 private const val HTTP_CONFLICT = 409
+
+/**
+ * A delete that did not fail the flow: 404 means the item is already gone, and 409 means Seerr has
+ * nothing it can remove yet (for example, a title still downloading). Neither should show an error.
+ */
+private fun retrofit2.Response<*>.isNonFatalDelete(): Boolean =
+    code() == HTTP_NOT_FOUND || code() == HTTP_CONFLICT

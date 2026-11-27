@@ -468,7 +468,8 @@ class SeerrDetailViewModel @Inject constructor(
 
     /**
      * Deletes the active requests for this title and, when [fromArr] is set, the title from Radarr or
-     * Sonarr, which aborts its download. Then reloads the title so it shows its current state.
+     * Sonarr, which aborts its download. The Arr removal runs even if deleting a request failed, so the
+     * download is always stopped. Then reloads the title so it shows its current state.
      */
     fun cancelRequest(fromArr: Boolean) {
         val current = _state.value
@@ -477,12 +478,13 @@ class SeerrDetailViewModel @Inject constructor(
         if (current.cancelling || (ids.isEmpty() && !fromArr)) return
         _state.update { it.copy(confirmingCancel = false, cancelling = true, requestError = null) }
         viewModelScope.launch {
-            val error = catalog.cancel(ids).errorOrNull()
-                ?: if (fromArr) {
-                    catalog.deleteFromArr(item.mediaId, item.tmdbId, type == DiscoverMediaType.MOVIE).errorOrNull()
-                } else {
-                    null
-                }
+            val requestError = catalog.cancel(ids).errorOrNull()
+            val arrError = if (fromArr) {
+                catalog.deleteFromArr(item.mediaId, item.tmdbId, type == DiscoverMediaType.MOVIE).errorOrNull()
+            } else {
+                null
+            }
+            val error = arrError ?: requestError
             _state.update { state ->
                 state.copy(
                     cancelling = false,

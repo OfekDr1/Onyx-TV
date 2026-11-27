@@ -3,7 +3,7 @@ package com.meridian.domain.model
 /** Interface language. [tag] is the BCP 47 tag handed to the platform; empty follows the device. */
 enum class AppLanguage(val tag: String) { SYSTEM(""), ENGLISH("en"), HEBREW("he") }
 
-enum class StartScreen { LIVE_TV, GUIDE, VOD }
+enum class StartScreen { LIVE_TV, LAST_CHANNEL, GUIDE, VOD }
 
 enum class BufferMode { FAST_ZAPPING, LARGE_BUFFER }
 

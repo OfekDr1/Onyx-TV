@@ -11,6 +11,7 @@ import com.meridian.domain.model.SeerrGenre
 import com.meridian.domain.model.SeerrRequestOptions
 import com.meridian.domain.model.SeerrServer
 import com.meridian.domain.model.SeerrSettings
+import com.meridian.domain.model.SeerrUser
 import kotlinx.coroutines.flow.Flow
 
 interface SeerrRepository {
@@ -61,6 +62,14 @@ interface SeerrRepository {
 
     /** Removes Seerr's own media record for the title. A record already gone counts as deleted. */
     suspend fun deleteMedia(mediaId: Int): Outcome<Unit>
+
+    /** The Seerr users, as Seerr lists them. */
+    suspend fun users(): Outcome<List<SeerrUser>>
+
+    /** The Seerr user requests are made as. Null lets Seerr use its own default user. */
+    fun observeUserId(): Flow<Int?>
+
+    suspend fun saveUserId(userId: Int?)
 
     /**
      * Finds the title in Radarr (movies) or Sonarr (shows) by its TMDB id and deletes it with its files,

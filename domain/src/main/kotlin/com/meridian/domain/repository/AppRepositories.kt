@@ -18,6 +18,11 @@ interface SettingsRepository {
 
     suspend fun setLastChannelId(sourceId: Long, channelId: String)
 
+    /** The channel most recently started or switched to in the player, across every source. */
+    suspend fun lastWatchedChannelId(): String?
+
+    suspend fun setLastWatchedChannelId(channelId: String)
+
     suspend fun liveGroup(sourceId: Long): ChannelGroup
 
     suspend fun setLiveGroup(sourceId: Long, group: ChannelGroup)

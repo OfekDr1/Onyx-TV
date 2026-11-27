@@ -44,6 +44,7 @@ import com.meridian.domain.model.VodPlayer
 import com.meridian.domain.model.KeyAction
 import com.meridian.domain.model.KeyBindings
 import com.meridian.domain.model.RemoteKey
+import com.meridian.domain.model.SeerrUser
 import com.meridian.domain.model.StartScreen
 import com.meridian.domain.model.StorageVolume
 import com.meridian.tv.R
@@ -73,6 +74,7 @@ internal sealed interface PreferenceDialog {
     data object VodPlayerChoice : PreferenceDialog
     data object Storage : PreferenceDialog
     data object ClearCache : PreferenceDialog
+    data object SeerrUserChoice : PreferenceDialog
     data class Key(val key: RemoteKey) : PreferenceDialog
 }
 
@@ -84,6 +86,7 @@ internal fun languageLabel(language: AppLanguage): Int = when (language) {
 
 internal fun startScreenLabel(screen: StartScreen): Int = when (screen) {
     StartScreen.LIVE_TV -> R.string.start_live
+    StartScreen.LAST_CHANNEL -> R.string.start_last_channel
     StartScreen.GUIDE -> R.string.start_guide
     StartScreen.VOD -> R.string.start_vod
 }
@@ -169,7 +172,7 @@ private fun recordingLocationText(location: String?): String = when {
 
 /** A setting shown as its name and current value. OK opens its choices, or flips a switch. */
 @Composable
-private fun ValueRow(title: String, value: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ValueRow(title: String, value: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     ListRow(onClick, modifier) {
         Text(
             title,
@@ -315,6 +318,8 @@ internal fun PreferenceDialogs(
     onStorageError: (Int?) -> Unit,
     onBrowse: () -> Boolean,
     onDismiss: () -> Unit,
+    seerrUsers: List<SeerrUser> = emptyList(),
+    seerrUserId: Int? = null,
 ) {
     when (dialog) {
         PreferenceDialog.Language -> ChoiceDialog(
@@ -399,6 +404,17 @@ internal fun PreferenceDialogs(
                 )
             }
         }
+        PreferenceDialog.SeerrUserChoice -> ChoiceDialog(
+            title = stringResource(R.string.settings_seerr_user),
+            options = listOf<Int?>(null) + seerrUsers.map { it.id },
+            selected = seerrUserId,
+            label = { id -> seerrUsers.firstOrNull { it.id == id }?.displayName ?: stringResource(R.string.settings_seerr_user_auto) },
+            onPick = {
+                viewModel.setSeerrUser(it)
+                onDismiss()
+            },
+            onDismiss = onDismiss,
+        )
         PreferenceDialog.Storage -> StorageDialog(
             current = settings.recordingLocation,
             viewModel = viewModel,

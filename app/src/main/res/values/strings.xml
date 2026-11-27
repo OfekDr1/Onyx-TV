@@ -23,6 +23,8 @@
     <string name="settings_seerr_disconnect">Disconnect</string>
     <string name="settings_seerr_testing">Testing the connection…</string>
     <string name="settings_seerr_connected">Connected to Seerr%1$s</string>
+    <string name="settings_seerr_user">Seerr User</string>
+    <string name="settings_seerr_user_auto">Auto / Default</string>
     <string name="settings_seerr_failed">Could not connect: %1$s</string>
     <string name="discover_title">Discover</string>
     <string name="discover_search_label">Search</string>
@@ -350,6 +352,7 @@
     <string name="settings_start_screen">Default startup screen</string>
     <string name="start_live">Live TV</string>
     <string name="start_guide">EPG guide</string>
+    <string name="start_last_channel">Last Watched Channel</string>
     <string name="start_vod">Jellyfin VOD</string>
     <string name="settings_auto_sync">Auto-sync on app launch</string>
     <string name="settings_guide">TV guide &amp; cache</string>

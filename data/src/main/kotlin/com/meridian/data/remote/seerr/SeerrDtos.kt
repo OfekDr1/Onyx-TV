@@ -130,6 +130,22 @@ data class SeerrRequestDto(
     @SerialName("serverId") val serverId: Int? = null,
     @SerialName("profileId") val profileId: Int? = null,
     @SerialName("rootFolder") val rootFolder: String? = null,
+    /** The Seerr user the request is made as. Null lets Seerr use its default. */
+    @SerialName("userId") val userId: Int? = null,
+)
+
+@Serializable
+data class SeerrUserPageDto(
+    @SerialName("results") val results: List<SeerrUserDto> = emptyList(),
+)
+
+@Serializable
+data class SeerrUserDto(
+    @SerialName("id") val id: Int,
+    @SerialName("username") val username: String? = null,
+    @SerialName("displayName") val displayName: String? = null,
+    @SerialName("jellyfinUsername") val jellyfinUsername: String? = null,
+    @SerialName("email") val email: String? = null,
 )
 
 /**

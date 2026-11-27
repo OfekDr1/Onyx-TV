@@ -4,6 +4,8 @@ import com.meridian.domain.logic.ChannelZapper
 import com.meridian.domain.model.Channel
 import com.meridian.domain.model.ChannelCategory
 import com.meridian.domain.model.ChannelGroup
+import com.meridian.domain.model.PlaybackRequest
+import com.meridian.domain.model.StartScreen
 import com.meridian.domain.repository.ChannelRepository
 import com.meridian.domain.repository.SettingsRepository
 import javax.inject.Inject
@@ -46,9 +48,29 @@ class FindChannelByNumberUseCase @Inject constructor(private val channels: Chann
 class LiveSelectionUseCase @Inject constructor(private val settings: SettingsRepository) {
     suspend fun lastChannelId(sourceId: Long): String? = settings.lastChannelId(sourceId)
 
-    suspend fun rememberChannel(sourceId: Long, channelId: String) = settings.setLastChannelId(sourceId, channelId)
+    /** Also records the channel as the last watched one, which the "Last Watched Channel" startup option opens. */
+    suspend fun rememberChannel(sourceId: Long, channelId: String) {
+        settings.setLastChannelId(sourceId, channelId)
+        settings.setLastWatchedChannelId(channelId)
+    }
 
     suspend fun group(sourceId: Long): ChannelGroup = settings.liveGroup(sourceId)
 
     suspend fun rememberGroup(sourceId: Long, group: ChannelGroup) = settings.setLiveGroup(sourceId, group)
+}
+
+/**
+ * The live channel a cold launch should open straight into, when Settings asks for the last watched
+ * channel. Null when another start screen is chosen, nothing was watched, or the channel no longer exists.
+ */
+class LastChannelStartUseCase @Inject constructor(
+    private val settings: SettingsRepository,
+    private val channels: ChannelRepository,
+    private val liveSelection: LiveSelectionUseCase,
+) {
+    suspend operator fun invoke(): PlaybackRequest.Live? {
+        if (settings.current().startScreen != StartScreen.LAST_CHANNEL) return null
+        val channel = settings.lastWatchedChannelId()?.let { channels.getChannel(it) } ?: return null
+        return PlaybackRequest.Live(channel.id, liveSelection.group(channel.sourceId))
+    }
 }

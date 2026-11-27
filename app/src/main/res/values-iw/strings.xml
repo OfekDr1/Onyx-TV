@@ -23,6 +23,8 @@
     <string name="settings_seerr_disconnect">ניתוק</string>
     <string name="settings_seerr_testing">בודק את החיבור…</string>
     <string name="settings_seerr_connected">מחובר ל-Seerr%1$s</string>
+    <string name="settings_seerr_user">משתמש Seerr</string>
+    <string name="settings_seerr_user_auto">אוטומטי / ברירת מחדל</string>
     <string name="settings_seerr_failed">החיבור נכשל: %1$s</string>
     <string name="discover_title">גילוי</string>
     <string name="discover_search_label">חיפוש</string>
@@ -353,6 +355,7 @@
     <string name="settings_start_screen">מסך הפתיחה</string>
     <string name="start_live">שידור חי</string>
     <string name="start_guide">לוח שידורים</string>
+    <string name="start_last_channel">הערוץ האחרון שנצפה</string>
     <string name="start_vod">ספריית Jellyfin</string>
     <string name="settings_auto_sync">סנכרון אוטומטי בהפעלת האפליקציה</string>
     <string name="settings_guide">לוח שידורים ומטמון</string>

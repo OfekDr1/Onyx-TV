@@ -132,6 +132,18 @@ data class TitleRef(val mediaType: DiscoverMediaType, val tmdbId: Int)
 
 data class SeerrSettings(val serverUrl: String, val apiKey: String)
 
+/** A Seerr user. Requests are attributed to the selected one. */
+data class SeerrUser(
+    val id: Int,
+    val displayName: String,
+    val username: String?,
+    val jellyfinUsername: String?,
+) {
+    /** Whether [name] is this user's Jellyfin, Seerr or display name, ignoring case. */
+    fun isNamed(name: String): Boolean =
+        name.isNotBlank() && listOf(jellyfinUsername, username, displayName).any { it.equals(name, ignoreCase = true) }
+}
+
 /** A Radarr or Sonarr server Seerr sends downloads to, with the profiles and folders it offers. */
 data class SeerrServer(
     val id: Int,
