@@ -19,8 +19,10 @@ import com.meridian.domain.model.VodTrailer
 import com.meridian.domain.model.getOrNull
 import com.meridian.domain.usecase.GetEpisodesUseCase
 import com.meridian.domain.usecase.GetMediaItemUseCase
+import com.meridian.domain.usecase.GetNextUpUseCase
 import com.meridian.domain.usecase.GetSeasonsUseCase
 import com.meridian.domain.usecase.GetVodTrailerUseCase
+import com.meridian.domain.usecase.SetItemWatchedUseCase
 import com.meridian.domain.usecase.ObserveJellyfinSessionUseCase
 import com.meridian.domain.usecase.ObserveLibraryShelvesUseCase
 import com.meridian.domain.usecase.ObserveSyncStatusUseCase
@@ -35,6 +37,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -49,10 +52,13 @@ class VodViewModel @Inject constructor(
     observeShelves: ObserveLibraryShelvesUseCase,
     observeSyncStatus: ObserveSyncStatusUseCase,
     private val refreshContinueWatching: RefreshContinueWatchingUseCase,
+    private val getNextUp: GetNextUpUseCase,
 ) : ViewModel() {
     val connected: StateFlow<Boolean?> = observeSession()
         .map { it != null }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val nextUp = MutableStateFlow<List<MediaItem>>(emptyList())
 
     val featured: StateFlow<List<VodShelf>?> = observeOverview()
         .map { overview ->
@@ -68,8 +74,11 @@ class VodViewModel @Inject constructor(
     val movies: StateFlow<List<VodShelf>?> = observeShelves(MediaType.MOVIE)
         .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
-    val series: StateFlow<List<VodShelf>?> = observeShelves(MediaType.SERIES)
-        .stateIn(viewModelScope, SharingStarted.Lazily, null)
+    /** The Next Up row leads the series shelves, and is left out when there is nothing to continue. */
+    val series: StateFlow<List<VodShelf>?> = combine(observeShelves(MediaType.SERIES), nextUp) { shelves, next ->
+        val nextShelf = next.takeIf { it.isNotEmpty() }?.let { VodShelf("next-up", ShelfKind.NEXT_UP, null, it) }
+        listOfNotNull(nextShelf) + shelves
+    }.stateIn(viewModelScope, SharingStarted.Lazily, null)
 
     val syncing: StateFlow<Boolean> = observeSyncStatus()
         .map { it.library is SyncState.Running }
@@ -81,6 +90,12 @@ class VodViewModel @Inject constructor(
     fun refreshProgress() {
         viewModelScope.launch { refreshContinueWatching() }
     }
+
+    fun refreshNextUp() {
+        viewModelScope.launch {
+            nextUp.value = getNextUp().getOrNull().orEmpty()
+        }
+    }
 }
 
 data class MovieUiState(val loading: Boolean = true, val item: MediaItem? = null, val error: AppError? = null)
@@ -90,6 +105,7 @@ class MovieDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val getMediaItem: GetMediaItemUseCase,
     private val resolveExternalVod: ResolveExternalVodUseCase,
+    private val setItemWatched: SetItemWatchedUseCase,
     getTrailer: GetVodTrailerUseCase,
     getCast: GetCastUseCase,
     getSimilar: GetSimilarUseCase,
@@ -120,6 +136,18 @@ class MovieDetailViewModel @Inject constructor(
             }
         }
     }
+
+    /** Flips the watched mark at once, and puts it back if the server refuses the change. */
+    fun toggleWatched() {
+        val item = _state.value.item ?: return
+        val watched = !item.played
+        _state.update { it.copy(item = item.copy(played = watched, resumePositionMs = if (watched) 0L else item.resumePositionMs)) }
+        viewModelScope.launch {
+            if (setItemWatched(item.id, watched) is Outcome.Err) {
+                _state.update { it.copy(item = item) }
+            }
+        }
+    }
 }
 
 data class SeriesUiState(
@@ -138,6 +166,7 @@ class SeriesDetailViewModel @Inject constructor(
     private val getMediaItem: GetMediaItemUseCase,
     private val getSeasons: GetSeasonsUseCase,
     private val getEpisodes: GetEpisodesUseCase,
+    private val setItemWatched: SetItemWatchedUseCase,
     getTrailer: GetVodTrailerUseCase,
     getCast: GetCastUseCase,
     getSimilar: GetSimilarUseCase,
@@ -192,6 +221,22 @@ class SeriesDetailViewModel @Inject constructor(
     fun refresh() {
         val seasonId = _state.value.selectedSeasonId ?: return
         loadEpisodes(seasonId, useCache = false)
+    }
+
+    /** Flips an episode's watched mark at once, and puts it back if the server refuses the change. */
+    fun toggleEpisodeWatched(episode: MediaItem) {
+        val watched = !episode.played
+        replaceEpisode(episode.copy(played = watched, resumePositionMs = if (watched) 0L else episode.resumePositionMs))
+        viewModelScope.launch {
+            if (setItemWatched(episode.id, watched) is Outcome.Err) replaceEpisode(episode)
+        }
+    }
+
+    private fun replaceEpisode(episode: MediaItem) {
+        val seasonId = _state.value.selectedSeasonId ?: return
+        val updated = episodeCache[seasonId]?.map { if (it.id == episode.id) episode else it } ?: return
+        episodeCache[seasonId] = updated
+        _state.update { it.copy(episodes = updated) }
     }
 
     private fun loadEpisodes(seasonId: String, useCache: Boolean) {

@@ -130,7 +130,9 @@
     <string name="action_delete">מחיקה</string>
     <string name="action_confirm_delete">לחיצה נוספת למחיקה</string>
     <string name="action_play">ניגון</string>
-    <string name="action_play_from_start">ניגון מההתחלה</string>
+    <string name="action_play_from_start">התחל מההתחלה</string>
+    <string name="action_mark_watched">סמן כנצפה</string>
+    <string name="action_mark_unwatched">סמן כלא נצפה</string>
     <string name="action_resume_from">המשך מ־%1$s</string>
     <string name="action_watch_catchup">צפייה בארכיון</string>
     <string name="action_watch_live">צפייה בשידור חי</string>
@@ -240,6 +242,7 @@
     <string name="vod_empty_title">עדיין אין כאן כלום</string>
     <string name="vod_empty_message">בספרייה אין כותרים מהסוג הזה. לאחר הוספת כותרים יש להפעיל סנכרון ספרייה מההגדרות.</string>
     <string name="shelf_continue_watching">המשך צפייה</string>
+    <string name="shelf_next_up">המשך צפייה - הפרק הבא</string>
     <string name="shelf_featured">מומלצים</string>
     <string name="shelf_recently_added">נוספו לאחרונה</string>
     <string name="shelf_recent_movies">סרטים שנוספו לאחרונה</string>

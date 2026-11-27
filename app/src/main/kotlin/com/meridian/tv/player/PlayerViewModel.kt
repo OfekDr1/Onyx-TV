@@ -60,6 +60,8 @@ import com.meridian.domain.usecase.GetChannelUseCase
 import com.meridian.domain.usecase.GetChannelsUseCase
 import com.meridian.domain.usecase.GetIntroSegmentUseCase
 import com.meridian.domain.usecase.GetNextEpisodeUseCase
+import com.meridian.domain.usecase.SetItemWatchedUseCase
+import com.meridian.domain.model.WATCHED_FRACTION
 import com.meridian.domain.usecase.GetNowAndNextUseCase
 import com.meridian.domain.usecase.GetNowPlayingUseCase
 import com.meridian.domain.usecase.GetRecordingUseCase
@@ -184,6 +186,7 @@ class PlayerViewModel @Inject constructor(
     private val getNextEpisode: GetNextEpisodeUseCase,
     private val resolveExternalVod: ResolveExternalVodUseCase,
     private val reportPlayback: ReportPlaybackUseCase,
+    private val setItemWatched: SetItemWatchedUseCase,
     settingsRepository: SettingsRepository,
 ) : ViewModel(), Player.Listener {
     // Read before the player is built, because its buffer sizes cannot change afterwards. This
@@ -277,6 +280,7 @@ class PlayerViewModel @Inject constructor(
     // Video on demand.
     private var vod: VodPlayback? = null
     private var startReported = false
+    private var watchMarked = false
     private var lastReportAtMs = 0L
     private var triedTranscode = false
     private var transcodeRetried = false
@@ -437,6 +441,7 @@ class PlayerViewModel @Inject constructor(
             introLookupFinished = false
             estimateUsed = false
             nextEpisode = null
+            watchMarked = false
         }
         resetPlayback()
         vod = null
@@ -691,6 +696,8 @@ class PlayerViewModel @Inject constructor(
             // stream does end: at the moment it was opened.
             PlayerKind.LIVE -> if (archive != null) onArchiveEnded() else recover(null)
             PlayerKind.VOD -> {
+                vod?.let { markWatched(it) }
+                reportStopped()
                 val next = nextEpisode
                 if (next != null && settings.value.autoPlayNextEpisode) startVod(next.id, 0L, null) else finish()
             }
@@ -764,7 +771,15 @@ class PlayerViewModel @Inject constructor(
             )
             if (offer != _ui.value.skipOffer) _ui.update { it.copy(skipOffer = offer) }
             if (player.isPlaying && now - lastReportAtMs >= REPORT_INTERVAL_MS) reportProgress()
+            if (duration != null && duration > 0 && lastPositionMs >= duration * WATCHED_FRACTION) markWatched(playback)
         }
+    }
+
+    /** Marks the title watched on the server once, when it is finished or nearly so. */
+    private fun markWatched(playback: VodPlayback) {
+        if (watchMarked || playback.item.played) return
+        watchMarked = true
+        applicationScope.launch { setItemWatched(playback.item.id, true) }
     }
 
     private fun publishClock() {
@@ -1326,7 +1341,7 @@ class PlayerViewModel @Inject constructor(
         const val SEEK_STEP_MS = 10_000L
         const val NOW_NEXT_REFRESH_MS = 60_000L
         const val NOTICE_MS = 3_000L
-        const val REPORT_INTERVAL_MS = 10_000L
+        const val REPORT_INTERVAL_MS = 15_000L
         const val STALL_LIMIT_MS = 25_000L
         const val STABLE_AFTER_MS = 15_000L
         const val RECOVERY_DELAY_MS = 1_500L

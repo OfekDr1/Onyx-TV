@@ -92,6 +92,10 @@ fun LibraryScreen(
     val connected by viewModel.connected.collectAsStateWithLifecycle()
     val shelves by viewModel.shelves(type).collectAsStateWithLifecycle()
     val syncing by viewModel.syncing.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(type) {
+        if (type == MediaType.SERIES) viewModel.refreshNextUp()
+        onPauseOrDispose { }
+    }
     VodSection(connected, shelves, syncing, combined = false, actions = actions, onOpenSettings = onOpenSettings)
 }
 
@@ -158,7 +162,8 @@ private fun ShelfBrowser(shelves: List<VodShelf>, combined: Boolean, onOpen: (Me
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(start = 20.dp, end = Dimens.SafeHorizontal),
                         )
-                        val wide = shelf.kind == ShelfKind.CONTINUE_WATCHING || shelf.kind == ShelfKind.FEATURED
+                        val wide = shelf.kind == ShelfKind.CONTINUE_WATCHING || shelf.kind == ShelfKind.FEATURED ||
+                            shelf.kind == ShelfKind.NEXT_UP
                         LazyRow(
                             // Returning to a shelf lands on the title last highlighted in it.
                             modifier = Modifier.fillMaxWidth().focusRestorer(),
@@ -186,6 +191,7 @@ private fun ShelfBrowser(shelves: List<VodShelf>, combined: Boolean, onOpen: (Me
 @Composable
 private fun shelfTitle(shelf: VodShelf, combined: Boolean): String = when (shelf.kind) {
     ShelfKind.CONTINUE_WATCHING -> stringResource(R.string.shelf_continue_watching)
+    ShelfKind.NEXT_UP -> stringResource(R.string.shelf_next_up)
     ShelfKind.FEATURED -> stringResource(R.string.shelf_featured)
     ShelfKind.RECENT_MOVIES ->
         stringResource(if (combined) R.string.shelf_recent_movies else R.string.shelf_recently_added)

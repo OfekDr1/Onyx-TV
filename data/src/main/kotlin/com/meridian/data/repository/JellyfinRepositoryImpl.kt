@@ -339,6 +339,39 @@ class JellyfinRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun getNextUpEpisodes(): Outcome<List<MediaItem>> = withContext(dispatchers.io) {
+        outcomeOf {
+            val session = requireSession()
+            val mapper = JellyfinMapper(session.serverUrl)
+            api(session).nextUp(
+                mapOf(
+                    "UserId" to session.userId,
+                    "Limit" to NEXT_UP_LIMIT.toString(),
+                    "Fields" to NEXT_UP_FIELDS,
+                    "enableImageTypes" to IMAGE_TYPES,
+                    "imageTypeLimit" to "1",
+                    "enableTotalRecordCount" to "false",
+                ),
+            ).items.mapNotNull(mapper::toMediaItem).filter { it.type == MediaType.EPISODE }
+        }
+    }
+
+    override suspend fun setItemWatched(itemId: String, watched: Boolean): Outcome<Unit> = withContext(dispatchers.io) {
+        outcomeOf {
+            val session = requireSession()
+            val api = api(session)
+            val response = if (watched) {
+                api.markPlayed(session.userId, itemId)
+            } else {
+                api.markUnplayed(session.userId, itemId)
+            }
+            if (!response.isSuccessful) throw AppException(httpError(response.code()))
+            // Movies are cached, so the server's resume position and watched flag are read back.
+            quietly { fetchItem(api, session, itemId) }
+            Unit
+        }
+    }
+
     override suspend fun getPlayback(
         itemId: String,
         startPositionMs: Long?,
@@ -349,7 +382,7 @@ class JellyfinRepositoryImpl @Inject constructor(
             val session = requireSession()
             val api = api(session)
             val item = fetchItem(api, session, itemId)
-            val startMs = startPositionMs ?: item.resumePositionMs
+            val startMs = startPositionMs ?: if (item.canResume) item.resumePositionMs else 0L
             val fallbackBitrate = when (transcode) {
                 null -> DeviceProfileFactory.DIRECT_PLAY_BITRATE
                 TranscodeReason.UNSUPPORTED_FORMAT -> DeviceProfileFactory.CODEC_FALLBACK_BITRATE
@@ -621,6 +654,8 @@ class JellyfinRepositoryImpl @Inject constructor(
         const val SIMILAR_FIELDS = "PrimaryImageAspectRatio,Overview,ProductionYear,CommunityRating"
         const val PAGE_SIZE = 200
         const val RESUME_LIMIT = 24
+        const val NEXT_UP_LIMIT = 20
+        const val NEXT_UP_FIELDS = "PrimaryImageAspectRatio,Overview,UserData"
         const val LIBRARY_FIELDS = "Genres,Overview,DateCreated,SortName"
         const val IMAGE_TYPES = "Primary,Backdrop,Thumb"
         const val MIME_SUBRIP = "application/x-subrip"

@@ -116,6 +116,15 @@ class GetNextEpisodeUseCase @Inject constructor(private val jellyfin: JellyfinRe
     suspend operator fun invoke(episode: MediaItem): MediaItem? = jellyfin.getNextEpisode(episode)
 }
 
+class GetNextUpUseCase @Inject constructor(private val jellyfin: JellyfinRepository) {
+    suspend operator fun invoke(): Outcome<List<MediaItem>> = jellyfin.getNextUpEpisodes()
+}
+
+class SetItemWatchedUseCase @Inject constructor(private val jellyfin: JellyfinRepository) {
+    suspend operator fun invoke(itemId: String, watched: Boolean): Outcome<Unit> =
+        jellyfin.setItemWatched(itemId, watched)
+}
+
 class GetVodPlaybackUseCase @Inject constructor(private val jellyfin: JellyfinRepository) {
     suspend operator fun invoke(
         itemId: String,

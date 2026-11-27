@@ -5,6 +5,7 @@ import javax.inject.Singleton
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -52,6 +53,22 @@ interface JellyfinApi {
         @Path("seriesId") seriesId: String,
         @QueryMap params: Map<String, String>,
     ): ItemsResponseDto
+
+    @GET("Shows/NextUp")
+    suspend fun nextUp(@QueryMap params: Map<String, String>): ItemsResponseDto
+
+    /** Responds with the updated user data, which is not needed here, so the body is left unparsed. */
+    @POST("Users/{userId}/PlayedItems/{itemId}")
+    suspend fun markPlayed(
+        @Path("userId") userId: String,
+        @Path("itemId") itemId: String,
+    ): Response<ResponseBody>
+
+    @DELETE("Users/{userId}/PlayedItems/{itemId}")
+    suspend fun markUnplayed(
+        @Path("userId") userId: String,
+        @Path("itemId") itemId: String,
+    ): Response<ResponseBody>
 
     /** Trailer files stored alongside the title on the server. An empty list when there are none. */
     @GET("Users/{userId}/Items/{itemId}/LocalTrailers")

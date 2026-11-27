@@ -185,6 +185,14 @@ fun MovieDetailScreen(
                                                 modifier = Modifier.focusMemory("restart"),
                                             )
                                         }
+                                        MButton(
+                                            text = stringResource(
+                                                if (item.played) R.string.action_mark_unwatched else R.string.action_mark_watched,
+                                            ),
+                                            icon = Icons.Rounded.CheckCircle,
+                                            onClick = viewModel::toggleWatched,
+                                            modifier = Modifier.focusMemory("watched"),
+                                        )
                                     }
                                 }
                             }
@@ -282,6 +290,7 @@ fun SeriesDetailScreen(
                                     episodes = state.episodes,
                                     error = state.error?.let { context.errorText(it) },
                                     onPlay = { onPlay(PlaybackRequest.Vod(it.id, fromStart = false)) },
+                                    onToggleWatched = viewModel::toggleEpisodeWatched,
                                 )
                             }
                         }
@@ -331,7 +340,13 @@ private fun SeasonTabs(seasons: List<Season>, selectedId: String?, onSelect: (St
 }
 
 @Composable
-private fun EpisodeList(seasonId: String?, episodes: List<MediaItem>?, error: String?, onPlay: (MediaItem) -> Unit) {
+private fun EpisodeList(
+    seasonId: String?,
+    episodes: List<MediaItem>?,
+    error: String?,
+    onPlay: (MediaItem) -> Unit,
+    onToggleWatched: (MediaItem) -> Unit,
+) {
     when {
         episodes == null -> LoadingBox()
         episodes.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -346,7 +361,12 @@ private fun EpisodeList(seasonId: String?, episodes: List<MediaItem>?, error: St
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(episodes, key = { it.id }) { episode ->
-                    EpisodeRow(episode, { onPlay(episode) }, Modifier.focusMemory("episode:${episode.id}"))
+                    EpisodeRow(
+                        episode = episode,
+                        onClick = { onPlay(episode) },
+                        onToggleWatched = { onToggleWatched(episode) },
+                        modifier = Modifier.focusMemory("episode:${episode.id}"),
+                    )
                 }
             }
         }
@@ -354,9 +374,10 @@ private fun EpisodeList(seasonId: String?, episodes: List<MediaItem>?, error: St
 }
 
 @Composable
-private fun EpisodeRow(episode: MediaItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun EpisodeRow(episode: MediaItem, onClick: () -> Unit, onToggleWatched: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    ListRow(onClick, modifier, color = Palette.Surface.copy(alpha = 0.72f), contentPadding = PaddingValues(10.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    ListRow(onClick, modifier.weight(1f), color = Palette.Surface.copy(alpha = 0.72f), contentPadding = PaddingValues(10.dp)) {
         Box(Modifier.size(176.dp, 99.dp).clip(RoundedCornerShape(8.dp)).background(Palette.SurfaceHigh)) {
             if (episode.thumbUrl != null) {
                 AsyncImage(
@@ -408,5 +429,11 @@ private fun EpisodeRow(episode: MediaItem, onClick: () -> Unit, modifier: Modifi
                 modifier = Modifier.size(24.dp),
             )
         }
+    }
+    MButton(
+        text = stringResource(if (episode.played) R.string.action_mark_unwatched else R.string.action_mark_watched),
+        onClick = onToggleWatched,
+        modifier = Modifier.focusMemory("watched:${episode.id}"),
+    )
     }
 }

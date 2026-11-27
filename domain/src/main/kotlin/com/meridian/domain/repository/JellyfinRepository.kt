@@ -47,6 +47,12 @@ interface JellyfinRepository {
     /** The episode that follows [episode] in its series, if there is one. */
     suspend fun getNextEpisode(episode: MediaItem): MediaItem?
 
+    /** The next unwatched or in-progress episode of each series the viewer follows. */
+    suspend fun getNextUpEpisodes(): Outcome<List<MediaItem>>
+
+    /** Marks an item watched or unwatched on the server, and updates the local cache to match. */
+    suspend fun setItemWatched(itemId: String, watched: Boolean): Outcome<Unit>
+
     /**
      * Resolves how to play an item. Direct play is used unless [transcode] says it already failed.
      * A null [startPositionMs] resumes from the server-side position. Any [quality] other than

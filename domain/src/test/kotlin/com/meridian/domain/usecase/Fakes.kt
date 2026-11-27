@@ -371,6 +371,10 @@ class FakeJellyfinRepository(private val library: List<MediaItem> = emptyList())
 
     override suspend fun getNextEpisode(episode: MediaItem): MediaItem? = unused()
 
+    override suspend fun getNextUpEpisodes(): Outcome<List<MediaItem>> = unused()
+
+    override suspend fun setItemWatched(itemId: String, watched: Boolean): Outcome<Unit> = unused()
+
     override suspend fun getPlayback(
         itemId: String,
         startPositionMs: Long?,
