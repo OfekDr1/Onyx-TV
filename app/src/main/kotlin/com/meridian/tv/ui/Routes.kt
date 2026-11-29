@@ -1,5 +1,6 @@
 package com.meridian.tv.ui
 
+import com.meridian.domain.model.CastMember
 import com.meridian.domain.model.ChannelGroup
 import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.PlaybackRequest
@@ -12,8 +13,10 @@ object Routes {
     const val JELLYFIN = "jellyfin"
     const val PLAYER = "player/{request}"
     const val SEERR_DETAIL = "seerr/{mediaType}/{tmdbId}"
+    const val PERSON = "person/{id}/{name}"
 
     const val ARG_ID = "id"
+    const val ARG_NAME = "name"
     const val ARG_REQUEST = "request"
 
     fun movie(id: String) = "movie/${PlaybackRoute.hex(id)}"
@@ -23,6 +26,9 @@ object Routes {
     fun sourceEditor(id: Long?) = "source?id=${id ?: -1L}"
 
     fun seerrDetail(type: DiscoverMediaType, tmdbId: Int) = "seerr/${type.wire}/$tmdbId"
+
+    /** An actor's page. The cast id and name are hex-encoded, since a name may hold characters a route cannot. */
+    fun person(cast: CastMember) = "person/${PlaybackRoute.hex(cast.id)}/${PlaybackRoute.hex(cast.name)}"
 
     fun player(request: PlaybackRequest) = "player/${PlaybackRoute.encode(request)}"
 

@@ -59,6 +59,7 @@ class JellyfinMapper(serverUrl: String) {
             seasonNumber = dto.parentIndexNumber,
             episodeNumber = dto.indexNumber,
             unplayedCount = dto.userData?.unplayedItemCount,
+            tmdbId = dto.providerIds?.get("Tmdb")?.toIntOrNull(),
         )
     }
 

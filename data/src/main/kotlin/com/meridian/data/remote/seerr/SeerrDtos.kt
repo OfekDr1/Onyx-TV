@@ -47,6 +47,21 @@ data class SeerrCreditsDto(
     @SerialName("cast") val cast: List<SeerrCastDto> = emptyList(),
 )
 
+/** An actor's TMDB details. [profilePath] is the portrait path. Seerr gives no credits here. */
+@Serializable
+data class SeerrPersonDto(
+    @SerialName("id") val id: Int? = null,
+    @SerialName("name") val name: String? = null,
+    @SerialName("biography") val biography: String? = null,
+    @SerialName("profilePath") val profilePath: String? = null,
+)
+
+/** Everything an actor appears in. Only [cast] is shown, as the films and shows they played in. */
+@Serializable
+data class SeerrCombinedCreditsDto(
+    @SerialName("cast") val cast: List<SeerrMediaDto> = emptyList(),
+)
+
 /** One actor: [character] is the role played and [profilePath] the TMDB portrait path. */
 @Serializable
 data class SeerrCastDto(

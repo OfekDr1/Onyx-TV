@@ -68,6 +68,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.meridian.domain.logic.DiscoverRules
+import com.meridian.domain.model.CastMember
 import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.DownloadStatus
 import com.meridian.domain.model.MediaRequestStatus
@@ -116,6 +117,7 @@ fun SeerrDetailScreen(
     onWatch: (isMovie: Boolean, itemId: String) -> Unit,
     onSearchLibrary: () -> Unit,
     onOpenTitle: (DiscoverMediaType, Int) -> Unit,
+    onOpenPerson: (CastMember) -> Unit,
     viewModel: SeerrDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -254,6 +256,7 @@ fun SeerrDetailScreen(
                                             onRequest = viewModel::requestSelectedSeasons,
                                             onTrailer = { trailerOverlay.play(context, it) },
                                             focusFirstOpen = !watchable,
+                                            rowBringIntoView = defaultBringIntoView,
                                             modifier = Modifier.onPreviewKeyEvent { event ->
                                                 if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) scrollToTop()
                                                 false
@@ -283,7 +286,7 @@ fun SeerrDetailScreen(
                                 }
                             }
                         }
-                        creditRows(item.cast, state.similar) { title ->
+                        creditRows(item.cast, state.similar, onOpenPerson) { title ->
                             title.id.toIntOrNull()?.let { onOpenTitle(if (title.isMovie) DiscoverMediaType.MOVIE else DiscoverMediaType.TV, it) }
                         }
                     }
@@ -462,7 +465,11 @@ private fun ReleaseNoticeBanner(notice: DiscoverRules.ReleaseNotice) {
     }
 }
 
-/** A show's regular seasons as a D-pad row, with the button that requests the picked ones. */
+/**
+ * A show's regular seasons as a D-pad row, with the button that requests the picked ones. [rowBringIntoView] is the
+ * default scrolling rule: the page's top lock would stop this row from scrolling sideways.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SeasonSelector(
     seasons: List<TvSeason>,
@@ -474,23 +481,26 @@ private fun SeasonSelector(
     onRequest: () -> Unit,
     onTrailer: (String) -> Unit,
     focusFirstOpen: Boolean,
+    rowBringIntoView: BringIntoViewSpec,
     modifier: Modifier = Modifier,
 ) {
     val gate = remember { FocusGate() }
     val firstOpen = seasons.indexOfFirst { DiscoverRules.isSeasonRequestable(it.status) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionLabel(stringResource(R.string.seerr_seasons))
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-        ) {
-            itemsIndexed(seasons, key = { _, season -> season.seasonNumber }) { index, season ->
-                SeasonCard(
-                    season = season,
-                    selected = season.seasonNumber in selected,
-                    onClick = { onToggle(season.seasonNumber) },
-                    modifier = Modifier.initialFocus(enabled = focusFirstOpen && index == firstOpen, gate = gate),
-                )
+        CompositionLocalProvider(LocalBringIntoViewSpec provides rowBringIntoView) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+            ) {
+                itemsIndexed(seasons, key = { _, season -> season.seasonNumber }) { index, season ->
+                    SeasonCard(
+                        season = season,
+                        selected = season.seasonNumber in selected,
+                        onClick = { onToggle(season.seasonNumber) },
+                        modifier = Modifier.initialFocus(enabled = focusFirstOpen && index == firstOpen, gate = gate),
+                    )
+                }
             }
         }
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

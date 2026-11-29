@@ -1,9 +1,21 @@
 package com.meridian.domain.usecase
 
 import com.meridian.domain.logic.TimeWindow
+import com.meridian.domain.model.AppError
 import com.meridian.domain.model.AppSettings
 import com.meridian.domain.model.CastMember
+import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.DiscoverMediaType
+import com.meridian.domain.model.DiscoverPage
+import com.meridian.domain.model.DiscoverSource
+import com.meridian.domain.model.MyRequest
+import com.meridian.domain.model.PersonDetail
+import com.meridian.domain.model.SeerrCreatedRequest
+import com.meridian.domain.model.SeerrGenre
+import com.meridian.domain.model.SeerrRequestOptions
+import com.meridian.domain.model.SeerrServer
+import com.meridian.domain.model.SeerrSettings
+import com.meridian.domain.model.SeerrUser
 import com.meridian.domain.model.SimilarItem
 import com.meridian.domain.model.TitleRef
 import com.meridian.domain.model.Channel
@@ -40,6 +52,7 @@ import com.meridian.domain.repository.JellyfinRepository
 import com.meridian.domain.repository.RecordingEngine
 import com.meridian.domain.repository.RecordingRepository
 import com.meridian.domain.repository.RecordingScheduler
+import com.meridian.domain.repository.SeerrRepository
 import com.meridian.domain.repository.SettingsRepository
 import com.meridian.domain.repository.SourceRepository
 import com.meridian.domain.repository.SyncRepository
@@ -340,6 +353,9 @@ class FakeSourceRepository(private val active: IptvSource?) : SourceRepository {
 
 class FakeJellyfinRepository(private val library: List<MediaItem> = emptyList()) : JellyfinRepository {
     var searchFails = false
+    var detail: MediaItem? = null
+    var similarTitles: List<SimilarItem> = emptyList()
+    var resumable: List<MediaItem> = emptyList()
 
     override fun observeSession(): Flow<JellyfinSession?> = emptyFlow()
 
@@ -363,7 +379,10 @@ class FakeJellyfinRepository(private val library: List<MediaItem> = emptyList())
 
     override suspend fun refreshContinueWatching(): Outcome<Unit> = unused()
 
-    override suspend fun getItem(itemId: String): Outcome<MediaItem> = unused()
+    override suspend fun getItem(itemId: String): Outcome<MediaItem> =
+        detail?.let { Outcome.Ok(it) } ?: Outcome.Err(AppError.NotFound)
+
+    override suspend fun getResumableMovies(): Outcome<List<MediaItem>> = Outcome.Ok(resumable)
 
     override suspend fun getSeasons(seriesId: String): Outcome<List<Season>> = unused()
 
@@ -388,7 +407,7 @@ class FakeJellyfinRepository(private val library: List<MediaItem> = emptyList())
 
     override suspend fun getCast(itemId: String): Outcome<List<CastMember>> = unused()
 
-    override suspend fun getSimilar(itemId: String): Outcome<List<SimilarItem>> = unused()
+    override suspend fun getSimilar(itemId: String): Outcome<List<SimilarItem>> = Outcome.Ok(similarTitles)
 
     override suspend fun libraryIdForTmdb(type: DiscoverMediaType, tmdbId: Int): String? = null
 
@@ -408,4 +427,65 @@ class FakeJellyfinRepository(private val library: List<MediaItem> = emptyList())
         if (searchFails) error("server unreachable")
         return library.filter { it.type == type && it.name.contains(query, ignoreCase = true) }.take(limit)
     }
+}
+
+class FakeSeerrRepository : SeerrRepository {
+    var recommendedTitles: Outcome<List<DiscoverItem>> = Outcome.Err(AppError.NotConfigured)
+    var foundPersonId: Outcome<Int?> = Outcome.Ok(null)
+    var personResult: Outcome<PersonDetail> = Outcome.Err(AppError.NotFound)
+    val personRequests = mutableListOf<Int>()
+
+    override fun observeSettings(): Flow<SeerrSettings?> = emptyFlow()
+
+    override suspend fun save(settings: SeerrSettings) = unused()
+
+    override suspend fun disconnect() = unused()
+
+    override suspend fun testConnection(settings: SeerrSettings): Outcome<String?> = unused()
+
+    override suspend fun trending(page: Int): Outcome<DiscoverPage> = unused()
+
+    override suspend fun feed(source: DiscoverSource, page: Int): Outcome<DiscoverPage> = unused()
+
+    override suspend fun myRequests(take: Int): Outcome<List<MyRequest>> = unused()
+
+    override suspend fun genres(type: DiscoverMediaType): Outcome<List<SeerrGenre>> = unused()
+
+    override suspend fun search(query: String, page: Int): Outcome<DiscoverPage> = unused()
+
+    override suspend fun details(type: DiscoverMediaType, tmdbId: Int): Outcome<DiscoverItem> = unused()
+
+    override suspend fun recommendations(type: DiscoverMediaType, tmdbId: Int): Outcome<List<DiscoverItem>> = recommendedTitles
+
+    override suspend fun person(personId: Int): Outcome<PersonDetail> {
+        personRequests += personId
+        return personResult
+    }
+
+    override suspend fun findPersonId(name: String): Outcome<Int?> = foundPersonId
+
+    override suspend fun requestServers(type: DiscoverMediaType): Outcome<List<SeerrServer>> = unused()
+
+    override suspend fun request(
+        type: DiscoverMediaType,
+        tmdbId: Int,
+        seasons: List<Int>,
+        options: SeerrRequestOptions,
+    ): Outcome<SeerrCreatedRequest> = unused()
+
+    override suspend fun approve(requestId: Int): Outcome<Unit> = unused()
+
+    override suspend fun cancel(requestIds: List<Int>): Outcome<Unit> = unused()
+
+    override suspend fun deleteMediaFile(mediaId: Int): Outcome<Unit> = unused()
+
+    override suspend fun deleteMedia(mediaId: Int): Outcome<Unit> = unused()
+
+    override suspend fun users(): Outcome<List<SeerrUser>> = unused()
+
+    override fun observeUserId(): Flow<Int?> = emptyFlow()
+
+    override suspend fun saveUserId(userId: Int?) = unused()
+
+    override suspend fun removeFromArr(tmdbId: Int, isMovie: Boolean): Outcome<Unit> = unused()
 }

@@ -112,6 +112,12 @@ interface SeerrApi {
         @Query("language") language: String,
     ): SeerrPageDto
 
+    @GET("api/v1/person/{personId}")
+    suspend fun personDetails(@Path("personId") personId: Int, @Query("language") language: String): SeerrPersonDto
+
+    @GET("api/v1/person/{personId}/combined_credits")
+    suspend fun personCredits(@Path("personId") personId: Int, @Query("language") language: String): SeerrCombinedCreditsDto
+
     @GET("api/v1/service/radarr")
     suspend fun radarrServers(): List<SeerrServiceDto>
 

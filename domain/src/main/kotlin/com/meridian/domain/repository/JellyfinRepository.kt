@@ -38,6 +38,9 @@ interface JellyfinRepository {
 
     suspend fun refreshContinueWatching(): Outcome<Unit>
 
+    /** Movies the viewer started but did not finish, most recently played first. */
+    suspend fun getResumableMovies(): Outcome<List<MediaItem>>
+
     suspend fun getItem(itemId: String): Outcome<MediaItem>
 
     suspend fun getSeasons(seriesId: String): Outcome<List<Season>>

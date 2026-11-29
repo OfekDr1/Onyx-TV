@@ -78,6 +78,7 @@
     <string name="action_watch_now">צפה עכשיו</string>
     <string name="credits_cast">שחקנים</string>
     <string name="credits_similar">כותרים דומים</string>
+    <string name="person_biography">ביוגרפיה</string>
     <string name="seerr_status_partial">זמין חלקית</string>
     <string name="seerr_status_requested">התקבלה בקשה</string>
     <string name="seerr_rating">דירוג %1$.1f</string>

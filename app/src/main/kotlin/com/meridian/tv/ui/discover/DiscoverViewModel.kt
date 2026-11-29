@@ -13,6 +13,7 @@ import com.meridian.domain.model.DiscoverSource
 import com.meridian.domain.model.MediaRequestStatus
 import com.meridian.domain.model.MyRequest
 import com.meridian.domain.model.Outcome
+import com.meridian.domain.model.PersonDetail
 import com.meridian.domain.model.RequestProgress
 import com.meridian.domain.model.SeerrGenre
 import com.meridian.domain.model.SeerrRequestOptions
@@ -21,8 +22,10 @@ import com.meridian.domain.model.SimilarItem
 import com.meridian.domain.model.errorOrNull
 import com.meridian.domain.model.getOrNull
 import com.meridian.domain.usecase.DiscoverCatalogUseCase
+import com.meridian.domain.usecase.GetPersonUseCase
 import com.meridian.domain.usecase.ObserveSeerrSettingsUseCase
 import com.meridian.domain.usecase.RecommendedForYouUseCase
+import com.meridian.tv.ui.Routes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -597,5 +600,33 @@ class SeerrDetailViewModel @Inject constructor(
         const val DOWNLOAD_INDEX_MILLIS = 60_000L
         /** How long after a manual sync the library link is checked again. */
         const val LIBRARY_RECHECK_MILLIS = 10_000L
+    }
+}
+
+/** An actor's page: the portrait and biography, and the movies and shows they appear in. */
+data class PersonUiState(
+    val loading: Boolean = true,
+    val person: PersonDetail? = null,
+    val error: AppError? = null,
+)
+
+@HiltViewModel
+class PersonDetailViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
+    private val getPerson: GetPersonUseCase,
+) : ViewModel() {
+    private val castId = Routes.itemId(savedStateHandle[Routes.ARG_ID])
+    private val name = Routes.itemId(savedStateHandle[Routes.ARG_NAME])
+
+    private val _state = MutableStateFlow(PersonUiState())
+    val state: StateFlow<PersonUiState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            _state.value = when (val result = getPerson(castId, name)) {
+                is Outcome.Ok -> PersonUiState(loading = false, person = result.value)
+                is Outcome.Err -> PersonUiState(loading = false, error = result.error)
+            }
+        }
     }
 }

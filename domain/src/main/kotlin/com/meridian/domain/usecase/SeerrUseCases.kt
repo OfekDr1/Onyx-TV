@@ -9,6 +9,7 @@ import com.meridian.domain.model.DiscoverPage
 import com.meridian.domain.model.DiscoverSource
 import com.meridian.domain.model.MyRequest
 import com.meridian.domain.model.Outcome
+import com.meridian.domain.model.PersonDetail
 import com.meridian.domain.model.SeerrCreatedRequest
 import com.meridian.domain.model.SeerrGenre
 import com.meridian.domain.model.SeerrRequestOptions
@@ -178,6 +179,20 @@ class DiscoverCatalogUseCase @Inject constructor(
 
     private companion object {
         const val REQUEST_COUNT = 20
+    }
+}
+
+/**
+ * An actor's page. Seerr cast carry their TMDB person id, so it is used as it is. Jellyfin cast carry the server's
+ * own id, so the actor is first found in Seerr by [name].
+ */
+class GetPersonUseCase @Inject constructor(private val seerr: SeerrRepository) {
+    suspend operator fun invoke(castId: String, name: String): Outcome<PersonDetail> {
+        val personId = castId.toIntOrNull() ?: when (val found = seerr.findPersonId(name)) {
+            is Outcome.Ok -> found.value ?: return Outcome.Err(AppError.NotFound)
+            is Outcome.Err -> return found
+        }
+        return seerr.person(personId)
     }
 }
 

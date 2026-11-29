@@ -20,6 +20,7 @@ import com.meridian.domain.model.getOrNull
 import com.meridian.domain.usecase.GetEpisodesUseCase
 import com.meridian.domain.usecase.GetMediaItemUseCase
 import com.meridian.domain.usecase.GetNextUpUseCase
+import com.meridian.domain.usecase.GetResumableMoviesUseCase
 import com.meridian.domain.usecase.GetSeasonsUseCase
 import com.meridian.domain.usecase.GetVodTrailerUseCase
 import com.meridian.domain.usecase.SetItemWatchedUseCase
@@ -53,12 +54,14 @@ class VodViewModel @Inject constructor(
     observeSyncStatus: ObserveSyncStatusUseCase,
     private val refreshContinueWatching: RefreshContinueWatchingUseCase,
     private val getNextUp: GetNextUpUseCase,
+    private val getResumableMovies: GetResumableMoviesUseCase,
 ) : ViewModel() {
     val connected: StateFlow<Boolean?> = observeSession()
         .map { it != null }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val nextUp = MutableStateFlow<List<MediaItem>>(emptyList())
+    private val resumableMovies = MutableStateFlow<List<MediaItem>>(emptyList())
 
     val featured: StateFlow<List<VodShelf>?> = observeOverview()
         .map { overview ->
@@ -71,8 +74,11 @@ class VodViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
-    val movies: StateFlow<List<VodShelf>?> = observeShelves(MediaType.MOVIE)
-        .stateIn(viewModelScope, SharingStarted.Lazily, null)
+    /** The Movies screen's shelves. Continue Watching leads them, and is left out when no movie is part way through. */
+    val movies: StateFlow<List<VodShelf>?> = combine(observeShelves(MediaType.MOVIE), resumableMovies) { shelves, resume ->
+        val resumeShelf = resume.takeIf { it.isNotEmpty() }?.let { VodShelf("resume-movies", ShelfKind.RESUME_MOVIES, null, it) }
+        listOfNotNull(resumeShelf) + shelves
+    }.stateIn(viewModelScope, SharingStarted.Lazily, null)
 
     /** The Next Up row leads the series shelves, and is left out when there is nothing to continue. */
     val series: StateFlow<List<VodShelf>?> = combine(observeShelves(MediaType.SERIES), nextUp) { shelves, next ->
@@ -94,6 +100,13 @@ class VodViewModel @Inject constructor(
     fun refreshNextUp() {
         viewModelScope.launch {
             nextUp.value = getNextUp().getOrNull().orEmpty()
+        }
+    }
+
+    /** Re-reads the movies part way through, so one just watched moves to the front of the Movies screen. */
+    fun refreshResumableMovies() {
+        viewModelScope.launch {
+            resumableMovies.value = getResumableMovies().getOrNull().orEmpty()
         }
     }
 }

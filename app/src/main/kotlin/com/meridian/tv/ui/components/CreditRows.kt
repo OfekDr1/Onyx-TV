@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -33,9 +34,14 @@ import com.meridian.tv.ui.theme.Palette
 import com.meridian.tv.ui.theme.Type
 
 /** The cast and similar-title rows of a detail page, each shown only when it has something to show. */
-fun LazyListScope.creditRows(cast: List<CastMember>, similar: List<SimilarItem>, onOpenSimilar: (SimilarItem) -> Unit) {
+fun LazyListScope.creditRows(
+    cast: List<CastMember>,
+    similar: List<SimilarItem>,
+    onOpenPerson: (CastMember) -> Unit,
+    onOpenSimilar: (SimilarItem) -> Unit,
+) {
     if (cast.isNotEmpty()) {
-        item { CreditSection(stringResource(R.string.credits_cast)) { CastRow(cast) } }
+        item { CreditSection(stringResource(R.string.credits_cast)) { CastRow(cast, onOpenPerson) } }
     }
     if (similar.isNotEmpty()) {
         item { CreditSection(stringResource(R.string.credits_similar)) { SimilarRow(similar, onOpenSimilar) } }
@@ -51,21 +57,20 @@ fun CreditSection(title: String, content: @Composable () -> Unit) {
     }
 }
 
-/** The actors as a D-pad row of portraits, each with the character played. */
+/** The actors as a D-pad row of portraits, each with the character played. Pressing one calls [onOpen] with it. */
 @Composable
-fun CastRow(cast: List<CastMember>) {
+fun CastRow(cast: List<CastMember>, onOpen: (CastMember) -> Unit) {
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
     ) {
-        items(cast, key = { it.id }) { member -> CastCard(member) }
+        items(cast, key = { it.id }) { member -> CastCard(member, onClick = { onOpen(member) }) }
     }
 }
 
 @Composable
-private fun CastCard(member: CastMember) {
-    // Focusable so the D-pad can reach the row; the card itself does nothing when pressed.
-    FocusCard(onClick = {}, modifier = Modifier.size(150.dp, 200.dp), focusedScale = 1.04f) {
+private fun CastCard(member: CastMember, onClick: () -> Unit) {
+    FocusCard(onClick = onClick, modifier = Modifier.size(150.dp, 200.dp), focusedScale = 1.04f) {
         Column(
             modifier = Modifier.fillMaxSize().padding(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -95,23 +100,26 @@ private fun CastCard(member: CastMember) {
     }
 }
 
-/** Related titles as a D-pad row of posters. Pressing one calls [onOpen] with it. */
+/**
+ * Related titles as a D-pad row of posters. Pressing one calls [onOpen] with it. With [focusFirst], the first
+ * poster takes focus when the row appears.
+ */
 @Composable
-fun SimilarRow(titles: List<SimilarItem>, onOpen: (SimilarItem) -> Unit) {
+fun SimilarRow(titles: List<SimilarItem>, onOpen: (SimilarItem) -> Unit, focusFirst: Boolean = false) {
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
     ) {
-        items(titles, key = { (if (it.isMovie) "movie-" else "series-") + it.id }) { title ->
-            SimilarCard(title, onClick = { onOpen(title) })
+        itemsIndexed(titles, key = { _, title -> (if (title.isMovie) "movie-" else "series-") + title.id }) { index, title ->
+            SimilarCard(title, onClick = { onOpen(title) }, modifier = Modifier.initialFocus(enabled = focusFirst && index == 0))
         }
     }
 }
 
 @Composable
-private fun SimilarCard(title: SimilarItem, onClick: () -> Unit) {
+private fun SimilarCard(title: SimilarItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Column(Modifier.width(150.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FocusCard(onClick = onClick, modifier = Modifier.size(150.dp, 225.dp), focusedScale = 1.05f) {
+        FocusCard(onClick = onClick, modifier = modifier.size(150.dp, 225.dp), focusedScale = 1.05f) {
             Box(Modifier.fillMaxSize().background(Palette.SurfaceHigh)) {
                 val poster = title.posterUrl
                 if (poster != null) {

@@ -256,6 +256,29 @@ class JellyfinRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun getResumableMovies(): Outcome<List<MediaItem>> = withContext(dispatchers.io) {
+        outcomeOf {
+            val session = requireSession()
+            val mapper = JellyfinMapper(session.serverUrl)
+            api(session).userItems(
+                session.userId,
+                mapOf(
+                    "recursive" to "true",
+                    "includeItemTypes" to "Movie",
+                    "filters" to "IsResumable",
+                    "sortBy" to "DatePlayed",
+                    "sortOrder" to "Descending",
+                    "limit" to RESUMABLE_LIMIT.toString(),
+                    "fields" to RESUMABLE_FIELDS,
+                    "enableImageTypes" to IMAGE_TYPES,
+                    "imageTypeLimit" to "1",
+                    "enableUserData" to "true",
+                    "enableTotalRecordCount" to "false",
+                ),
+            ).items.mapNotNull(mapper::toMediaItem)
+        }
+    }
+
     /** The resume endpoint moved in Jellyfin 10.9; older servers only know the previous route. */
     private suspend fun JellyfinApi.resumeItemsCompat(userId: String, params: Map<String, String>): ItemsResponseDto =
         try {
@@ -277,7 +300,7 @@ class JellyfinRepositoryImpl @Inject constructor(
             mapOf(
                 "userId" to session.userId,
                 "ids" to itemId,
-                "fields" to LIBRARY_FIELDS,
+                "fields" to "$LIBRARY_FIELDS,ProviderIds",
                 "enableImageTypes" to IMAGE_TYPES,
                 "imageTypeLimit" to "1",
                 "enableUserData" to "true",
@@ -654,6 +677,8 @@ class JellyfinRepositoryImpl @Inject constructor(
         const val SIMILAR_FIELDS = "PrimaryImageAspectRatio,Overview,ProductionYear,CommunityRating"
         const val PAGE_SIZE = 200
         const val RESUME_LIMIT = 24
+        const val RESUMABLE_LIMIT = 20
+        const val RESUMABLE_FIELDS = "PrimaryImageAspectRatio,Overview,UserData"
         const val NEXT_UP_LIMIT = 20
         const val NEXT_UP_FIELDS = "PrimaryImageAspectRatio,Overview,UserData"
         const val LIBRARY_FIELDS = "Genres,Overview,DateCreated,SortName"

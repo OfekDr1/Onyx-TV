@@ -23,12 +23,15 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.meridian.domain.model.CastMember
+import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.PlaybackRequest
 import com.meridian.domain.model.SimilarItem
 import com.meridian.domain.usecase.LastChannelStartUseCase
 import com.meridian.tv.player.PlayerScreen
 import com.meridian.tv.ui.home.HomeActions
 import com.meridian.tv.ui.home.HomeShell
+import com.meridian.tv.ui.discover.PersonDetailScreen
 import com.meridian.tv.ui.discover.SeerrDetailScreen
 import com.meridian.tv.ui.discover.SeerrDetailViewModel
 import com.meridian.tv.ui.home.Section
@@ -87,8 +90,16 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
 
     // Similar titles open as a new page each time, so the back stack keeps the path the viewer took.
     val openSimilar: (SimilarItem) -> Unit = { item ->
-        navController.navigate(if (item.isMovie) Routes.movie(item.id) else Routes.series(item.id))
+        when {
+            item.fromSeerr -> item.id.toIntOrNull()?.let { tmdbId ->
+                val type = if (item.isMovie) DiscoverMediaType.MOVIE else DiscoverMediaType.TV
+                navController.navigate(Routes.seerrDetail(type, tmdbId))
+            }
+            item.isMovie -> navController.navigate(Routes.movie(item.id))
+            else -> navController.navigate(Routes.series(item.id))
+        }
     }
+    val openPerson: (CastMember) -> Unit = { navController.navigate(Routes.person(it)) }
 
     Box(Modifier.fillMaxSize().background(Palette.Background)) {
         NavHost(
@@ -100,8 +111,12 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
             popExitTransition = { fadeOut(tween(180)) },
         ) {
             composable(Routes.HOME) { HomeShell(actions, requestedSection, onSectionShown = { requestedSection = null }) }
-            composable(Routes.MOVIE) { MovieDetailScreen(onPlay = actions.play, onBack = back, onOpenSimilar = openSimilar) }
-            composable(Routes.SERIES) { SeriesDetailScreen(onPlay = actions.play, onBack = back, onOpenSimilar = openSimilar) }
+            composable(Routes.MOVIE) {
+                MovieDetailScreen(onPlay = actions.play, onBack = back, onOpenSimilar = openSimilar, onOpenPerson = openPerson)
+            }
+            composable(Routes.SERIES) {
+                SeriesDetailScreen(onPlay = actions.play, onBack = back, onOpenSimilar = openSimilar, onOpenPerson = openPerson)
+            }
             composable(
                 route = Routes.SOURCE_EDITOR,
                 arguments = listOf(
@@ -126,6 +141,19 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                         requestedSection = Section.SEARCH
                         back()
                     },
+                    onOpenTitle = { type, tmdbId -> navController.navigate(Routes.seerrDetail(type, tmdbId)) },
+                    onOpenPerson = openPerson,
+                )
+            }
+            composable(
+                route = Routes.PERSON,
+                arguments = listOf(
+                    navArgument(Routes.ARG_ID) { type = NavType.StringType },
+                    navArgument(Routes.ARG_NAME) { type = NavType.StringType },
+                ),
+            ) {
+                PersonDetailScreen(
+                    onBack = back,
                     onOpenTitle = { type, tmdbId -> navController.navigate(Routes.seerrDetail(type, tmdbId)) },
                 )
             }

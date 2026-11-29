@@ -8,6 +8,7 @@ import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.DiscoverPage
 import com.meridian.domain.model.DownloadStatus
 import com.meridian.domain.model.MyRequest
+import com.meridian.domain.model.PersonDetail
 import com.meridian.domain.model.SeerrQualityProfile
 import com.meridian.domain.model.SeerrRootFolder
 import com.meridian.domain.model.SeerrServer
@@ -22,6 +23,7 @@ object SeerrMapper {
     private const val POSTER_BASE = "https://image.tmdb.org/t/p/w500"
     private const val BACKDROP_BASE = "https://image.tmdb.org/t/p/w780"
     private const val PROFILE_BASE = "https://image.tmdb.org/t/p/w185"
+    private const val PORTRAIT_BASE = "https://image.tmdb.org/t/p/w342"
     private const val CAST_LIMIT = 15
 
     /** Returns null for anything that is not a movie or show, such as a person in a search. */
@@ -157,6 +159,25 @@ object SeerrMapper {
 
     fun page(dto: SeerrPageDto, fallbackType: DiscoverMediaType? = null): DiscoverPage =
         DiscoverPage(items(dto.results, fallbackType), dto.page, dto.totalPages)
+
+    /**
+     * An actor's page. Each title appears once, Hebrew originals are left out, and both lists run newest first.
+     * Titles without a release year sort last.
+     */
+    fun person(personId: Int, details: SeerrPersonDto, credits: SeerrCombinedCreditsDto): PersonDetail {
+        val titles = items(credits.cast)
+            .filterNot { DiscoverRules.isHebrewOriginal(it.originalLanguage) }
+            .distinctBy { it.mediaType to it.tmdbId }
+            .sortedByDescending { it.year ?: 0 }
+        return PersonDetail(
+            id = personId,
+            name = details.name.orEmpty(),
+            biography = details.biography?.trim()?.takeIf { it.isNotEmpty() },
+            profileImageUrl = details.profilePath?.takeIf { it.isNotBlank() }?.let { PORTRAIT_BASE + it },
+            movies = titles.filter { it.mediaType == DiscoverMediaType.MOVIE },
+            tvShows = titles.filter { it.mediaType == DiscoverMediaType.TV },
+        )
+    }
 
     /**
      * A request with its download progress. [details] supplies the title and poster, which the

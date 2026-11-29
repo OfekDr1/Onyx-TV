@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import com.meridian.domain.model.CastMember
 import com.meridian.domain.model.MediaItem
 import com.meridian.domain.model.Outcome
 import com.meridian.domain.model.PlaybackRequest
@@ -86,6 +87,7 @@ fun MovieDetailScreen(
     onPlay: (PlaybackRequest) -> Unit,
     onBack: () -> Unit,
     onOpenSimilar: (SimilarItem) -> Unit,
+    onOpenPerson: (CastMember) -> Unit,
     viewModel: MovieDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -197,7 +199,7 @@ fun MovieDetailScreen(
                                 }
                             }
                         }
-                        creditRows(cast, similar, onOpenSimilar)
+                        creditRows(cast, similar, onOpenPerson, onOpenSimilar)
                     }
                 }
                 state.loading -> LoadingBox()
@@ -218,6 +220,7 @@ fun SeriesDetailScreen(
     onPlay: (PlaybackRequest) -> Unit,
     onBack: () -> Unit,
     onOpenSimilar: (SimilarItem) -> Unit,
+    onOpenPerson: (CastMember) -> Unit,
     viewModel: SeriesDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -294,7 +297,7 @@ fun SeriesDetailScreen(
                                 )
                             }
                         }
-                        creditRows(cast, similar, onOpenSimilar)
+                        creditRows(cast, similar, onOpenPerson, onOpenSimilar)
                     }
                 }
             }

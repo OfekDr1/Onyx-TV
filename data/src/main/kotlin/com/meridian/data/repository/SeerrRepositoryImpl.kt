@@ -20,6 +20,7 @@ import com.meridian.domain.model.DiscoverPage
 import com.meridian.domain.model.DiscoverSource
 import com.meridian.domain.model.MyRequest
 import com.meridian.domain.model.Outcome
+import com.meridian.domain.model.PersonDetail
 import com.meridian.domain.model.RequestProgress
 import com.meridian.domain.model.SeerrCreatedRequest
 import com.meridian.domain.model.SeerrGenre
@@ -196,6 +197,18 @@ class SeerrRepositoryImpl @Inject constructor(
             tvRecommendations(tmdbId, language = language)
         }
         SeerrMapper.items(page.results, type).filterNot { DiscoverRules.isHebrewOriginal(it.originalLanguage) }
+    }
+
+    override suspend fun person(personId: Int): Outcome<PersonDetail> = call {
+        val language = seerrLanguage()
+        SeerrMapper.person(personId, personDetails(personId, language), personCredits(personId, language))
+    }
+
+    override suspend fun findPersonId(name: String): Outcome<Int?> = call {
+        val wanted = name.trim()
+        search(wanted, 1, seerrLanguage()).results.firstOrNull {
+            it.mediaType.equals("person", ignoreCase = true) && it.name.equals(wanted, ignoreCase = true)
+        }?.id
     }
 
     override suspend fun requestServers(type: DiscoverMediaType): Outcome<List<SeerrServer>> = call {

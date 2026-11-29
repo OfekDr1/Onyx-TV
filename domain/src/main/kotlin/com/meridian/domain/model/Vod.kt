@@ -30,6 +30,8 @@ data class MediaItem(
     val seasonNumber: Int? = null,
     val episodeNumber: Int? = null,
     val unplayedCount: Int? = null,
+    /** The title's TMDB id, when the server knows it. Only detail loads ask for it. */
+    val tmdbId: Int? = null,
 ) {
     /** Partway through and not yet watched, so playback should pick up where it stopped. */
     val canResume: Boolean get() = !played && resumePositionMs > RESUME_THRESHOLD_MS
@@ -64,7 +66,7 @@ data class IntroSegment(val startMs: Long, val endMs: Long) {
     val isValid: Boolean get() = startMs >= 0 && endMs > startMs
 }
 
-enum class ShelfKind { CONTINUE_WATCHING, NEXT_UP, FEATURED, RECENT_MOVIES, RECENT_SERIES, GENRE, UNCATEGORIZED }
+enum class ShelfKind { CONTINUE_WATCHING, RESUME_MOVIES, NEXT_UP, FEATURED, RECENT_MOVIES, RECENT_SERIES, GENRE, UNCATEGORIZED }
 
 data class VodShelf(
     val key: String,

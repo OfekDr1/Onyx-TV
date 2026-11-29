@@ -6,6 +6,7 @@ import com.meridian.domain.model.DiscoverPage
 import com.meridian.domain.model.DiscoverSource
 import com.meridian.domain.model.MyRequest
 import com.meridian.domain.model.Outcome
+import com.meridian.domain.model.PersonDetail
 import com.meridian.domain.model.SeerrCreatedRequest
 import com.meridian.domain.model.SeerrGenre
 import com.meridian.domain.model.SeerrRequestOptions
@@ -39,6 +40,12 @@ interface SeerrRepository {
     suspend fun details(type: DiscoverMediaType, tmdbId: Int): Outcome<DiscoverItem>
 
     suspend fun recommendations(type: DiscoverMediaType, tmdbId: Int): Outcome<List<DiscoverItem>>
+
+    /** An actor's details and the movies and shows they appear in, by TMDB person id. */
+    suspend fun person(personId: Int): Outcome<PersonDetail>
+
+    /** The TMDB person id of the actor Seerr lists under exactly [name], or null when none matches. */
+    suspend fun findPersonId(name: String): Outcome<Int?>
 
     /** The Radarr (movies) or Sonarr (shows) servers, each with its quality profiles and root folders. */
     suspend fun requestServers(type: DiscoverMediaType): Outcome<List<SeerrServer>>

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -94,6 +95,7 @@ fun LibraryScreen(
     val syncing by viewModel.syncing.collectAsStateWithLifecycle()
     LifecycleResumeEffect(type) {
         if (type == MediaType.SERIES) viewModel.refreshNextUp()
+        if (type == MediaType.MOVIE) viewModel.refreshResumableMovies()
         onPauseOrDispose { }
     }
     VodSection(connected, shelves, syncing, combined = false, actions = actions, onOpenSettings = onOpenSettings)
@@ -174,10 +176,10 @@ private fun ShelfBrowser(shelves: List<VodShelf>, combined: Boolean, onOpen: (Me
                                 val modifier = Modifier
                                     .onFocusChanged { if (it.isFocused) focusedItem = item }
                                     .focusMemory("${shelf.key}:${item.id}")
-                                if (wide) {
-                                    WideCard(item, { onOpen(item) }, modifier)
-                                } else {
-                                    PosterCard(item, { onOpen(item) }, modifier)
+                                when {
+                                    shelf.kind == ShelfKind.RESUME_MOVIES -> ResumeCard(item, { onOpen(item) }, modifier)
+                                    wide -> WideCard(item, { onOpen(item) }, modifier)
+                                    else -> PosterCard(item, { onOpen(item) }, modifier)
                                 }
                             }
                         }
@@ -190,7 +192,7 @@ private fun ShelfBrowser(shelves: List<VodShelf>, combined: Boolean, onOpen: (Me
 
 @Composable
 private fun shelfTitle(shelf: VodShelf, combined: Boolean): String = when (shelf.kind) {
-    ShelfKind.CONTINUE_WATCHING -> stringResource(R.string.shelf_continue_watching)
+    ShelfKind.CONTINUE_WATCHING, ShelfKind.RESUME_MOVIES -> stringResource(R.string.shelf_continue_watching)
     ShelfKind.NEXT_UP -> stringResource(R.string.shelf_next_up)
     ShelfKind.FEATURED -> stringResource(R.string.shelf_featured)
     ShelfKind.RECENT_MOVIES ->
@@ -310,6 +312,18 @@ fun PosterCard(item: MediaItem, onClick: () -> Unit, modifier: Modifier = Modifi
     FocusCard(onClick, modifier.size(124.dp, 186.dp), focusedScale = 1.08f) {
         Artwork(item.posterUrl ?: item.thumbUrl, item.name)
         CardStatus(item)
+    }
+}
+
+/** A movie part way through: its poster with the playback line along the bottom, and its title beneath. */
+@Composable
+private fun ResumeCard(item: MediaItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Column(Modifier.width(124.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FocusCard(onClick, modifier.size(124.dp, 186.dp), focusedScale = 1.08f) {
+            Artwork(item.posterUrl ?: item.thumbUrl, item.name)
+            CardStatus(item)
+        }
+        Text(item.name, style = Type.Label, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

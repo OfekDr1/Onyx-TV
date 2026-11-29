@@ -42,6 +42,12 @@ interface JellyfinApi {
         @QueryMap params: Map<String, String>,
     ): ItemsResponseDto
 
+    @GET("Users/{userId}/Items")
+    suspend fun userItems(
+        @Path("userId") userId: String,
+        @QueryMap params: Map<String, String>,
+    ): ItemsResponseDto
+
     @GET("Shows/{seriesId}/Seasons")
     suspend fun seasons(
         @Path("seriesId") seriesId: String,

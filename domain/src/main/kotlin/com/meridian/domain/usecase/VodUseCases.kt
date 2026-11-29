@@ -5,6 +5,7 @@ import com.meridian.domain.logic.GenreShelfBuilder
 import com.meridian.domain.logic.SourceInput
 import com.meridian.domain.model.AppError
 import com.meridian.domain.model.CastMember
+import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.IntroSegment
 import com.meridian.domain.model.JellyfinSession
 import com.meridian.domain.model.MediaItem
@@ -21,7 +22,11 @@ import com.meridian.domain.model.VodTrailer
 import com.meridian.domain.model.VodOverview
 import com.meridian.domain.model.VodPlayback
 import com.meridian.domain.model.VodShelf
+import com.meridian.domain.model.asSimilar
+import com.meridian.domain.model.getOrNull
+import com.meridian.domain.model.map
 import com.meridian.domain.repository.JellyfinRepository
+import com.meridian.domain.repository.SeerrRepository
 import com.meridian.domain.repository.SyncRepository
 import com.meridian.domain.util.AppDispatchers
 import javax.inject.Inject
@@ -99,6 +104,12 @@ class RefreshContinueWatchingUseCase @Inject constructor(private val jellyfin: J
     suspend operator fun invoke(): Outcome<Unit> = jellyfin.refreshContinueWatching()
 }
 
+/** The Continue Watching shelf of the Movies screen: movies partway through, past the resume threshold. */
+class GetResumableMoviesUseCase @Inject constructor(private val jellyfin: JellyfinRepository) {
+    suspend operator fun invoke(): Outcome<List<MediaItem>> =
+        jellyfin.getResumableMovies().map { movies -> movies.filter { it.type == MediaType.MOVIE && it.canResume } }
+}
+
 class GetMediaItemUseCase @Inject constructor(private val jellyfin: JellyfinRepository) {
     suspend operator fun invoke(itemId: String): Outcome<MediaItem> = jellyfin.getItem(itemId)
 }
@@ -146,8 +157,28 @@ class GetCastUseCase @Inject constructor(private val jellyfin: JellyfinRepositor
     suspend operator fun invoke(itemId: String): Outcome<List<CastMember>> = jellyfin.getCast(itemId)
 }
 
-class GetSimilarUseCase @Inject constructor(private val jellyfin: JellyfinRepository) {
-    suspend operator fun invoke(itemId: String): Outcome<List<SimilarItem>> = jellyfin.getSimilar(itemId)
+/**
+ * Titles similar to a Jellyfin movie or show. Seerr's recommendations for its TMDB id come first, and they open
+ * in Seerr. Jellyfin's own similar titles fill in when there is no TMDB id, or Seerr has none or cannot be reached.
+ */
+class GetSimilarUseCase @Inject constructor(
+    private val jellyfin: JellyfinRepository,
+    private val seerr: SeerrRepository,
+) {
+    suspend operator fun invoke(itemId: String): Outcome<List<SimilarItem>> {
+        val item = jellyfin.getItem(itemId).getOrNull()
+        val type = when (item?.type) {
+            MediaType.MOVIE -> DiscoverMediaType.MOVIE
+            MediaType.SERIES -> DiscoverMediaType.TV
+            else -> null
+        }
+        val tmdbId = item?.tmdbId
+        if (type != null && tmdbId != null) {
+            val recommended = seerr.recommendations(type, tmdbId).getOrNull().orEmpty()
+            if (recommended.isNotEmpty()) return Outcome.Ok(recommended.map { it.asSimilar() })
+        }
+        return jellyfin.getSimilar(itemId)
+    }
 }
 
 class GetIntroSegmentUseCase @Inject constructor(private val jellyfin: JellyfinRepository) {

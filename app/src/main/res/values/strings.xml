@@ -78,6 +78,7 @@
     <string name="action_watch_now">Watch Now</string>
     <string name="credits_cast">Cast</string>
     <string name="credits_similar">Similar Titles</string>
+    <string name="person_biography">Biography</string>
     <string name="seerr_status_partial">Partially available</string>
     <string name="seerr_status_requested">Requested</string>
     <string name="seerr_rating">Rating %1$.1f</string>
