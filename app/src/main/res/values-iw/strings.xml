@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Meridian TV</string>
+    <string name="app_name">Onyx TV</string>
 
     <!-- Navigation -->
     <string name="nav_home">בית</string>
@@ -192,6 +192,11 @@
         <item quantity="two">שתי תוכניות</item>
         <item quantity="other">%1$d תוכניות</item>
     </plurals>
+    <plurals name="recording_episode_count">
+        <item quantity="one">%1$d פרק</item>
+        <item quantity="two">%1$d פרקים</item>
+        <item quantity="other">%1$d פרקים</item>
+    </plurals>
     <plurals name="count_titles">
         <item quantity="one">כותר אחד</item>
         <item quantity="two">שני כותרים</item>
@@ -225,6 +230,16 @@
     <string name="recording_cancelled">ההקלטה בוטלה.</string>
     <string name="recording_in_progress">ההקלטה מתבצעת</string>
     <string name="recording_is_scheduled">מוגדרת להקלטה</string>
+    <string name="record_series">הקלט סדרה</string>
+    <string name="action_cancel_series">בטל הקלטת סדרה</string>
+    <string name="series_recordings_title">סדרות מתוכננות</string>
+    <string name="series_rule_caption">פרקים חדשים יוקלטו אוטומטית</string>
+    <string name="series_confirm_cancel">לחץ שוב לביטול</string>
+    <string name="series_recording_set">הקלטת הסדרה נקבעה. פרקים חדשים יוקלטו אוטומטית.</string>
+    <string name="series_recording_already">הסדרה הזאת כבר מוגדרת להקלטה.</string>
+    <string name="series_recording_cancelled">הקלטת הסדרה בוטלה.</string>
+    <string name="series_untitled">לתוכנית הזאת אין שם שאפשר להקליט סדרה לפיו.</string>
+    <string name="recording_latest">אחרון: %1$s</string>
     <string name="recording_error_missed">ההקלטה הוחמצה כי המכשיר היה כבוי או שהאפליקציה נסגרה.</string>
     <string name="recording_error_no_data">הערוץ לא שידר וידאו.</string>
     <string name="recording_error_stream">לא ניתן היה לפתוח את השידור, או שהוא נותק שוב ושוב.</string>
@@ -280,7 +295,7 @@
     <string name="settings_jellyfin_user">מחובר בתור %1$s</string>
     <string name="settings_sync">סנכרון עכשיו</string>
     <string name="settings_about">אודות</string>
-    <string name="settings_version">Meridian TV %1$s</string>
+    <string name="settings_version">Onyx TV %1$s</string>
     <string name="source_type_xtream">Xtream Codes</string>
     <string name="source_type_m3u">רשימת M3U</string>
     <string name="source_active">פעיל</string>

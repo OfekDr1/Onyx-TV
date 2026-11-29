@@ -132,6 +132,19 @@ data class RecordingEntity(
     val createdAtMs: Long,
 )
 
+/** A series the viewer asked to record. [normalizedShowTitle] is unique, so one rule covers each show. */
+@Entity(
+    tableName = "series_recording_rules",
+    indices = [Index(value = ["normalizedShowTitle"], unique = true)],
+)
+data class SeriesRecordingRuleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val normalizedShowTitle: String,
+    val displayTitle: String,
+    val channelId: String?,
+    val createdAtMs: Long,
+)
+
 @Entity(tableName = "vod_items", indices = [Index("type", "dateCreatedMs"), Index("type", "sortName")])
 data class VodItemEntity(
     @PrimaryKey val id: String,

@@ -1,28 +1,36 @@
 package com.meridian.tv.ui.recordings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,12 +40,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.tv.material3.Text
+import com.meridian.domain.logic.RecordingLibrary
+import com.meridian.domain.logic.ShowGroup
 import com.meridian.domain.model.PlaybackRequest
 import com.meridian.domain.model.Recording
 import com.meridian.domain.model.RecordingStatus
+import com.meridian.domain.model.SeriesRecordingRule
 import com.meridian.domain.model.StorageInfo
+import com.meridian.domain.usecase.CancelSeriesRecordingUseCase
 import com.meridian.domain.usecase.DeleteRecordingUseCase
 import com.meridian.domain.usecase.GetRecordingStorageUseCase
+import com.meridian.domain.usecase.GetSeriesRecordingRulesUseCase
 import com.meridian.domain.usecase.ObserveRecordingsUseCase
 import com.meridian.domain.usecase.StopRecordingUseCase
 import com.meridian.tv.R
@@ -74,12 +87,17 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class RecordingsViewModel @Inject constructor(
     observeRecordings: ObserveRecordingsUseCase,
+    observeSeriesRules: GetSeriesRecordingRulesUseCase,
     private val getStorage: GetRecordingStorageUseCase,
     private val deleteRecording: DeleteRecordingUseCase,
     private val stopRecording: StopRecordingUseCase,
+    private val cancelSeriesRecording: CancelSeriesRecordingUseCase,
 ) : ViewModel() {
     val recordings: StateFlow<List<Recording>?> = observeRecordings()
         .stateIn(viewModelScope, SharingStarted.Lazily, null)
+
+    val seriesRules: StateFlow<List<SeriesRecordingRule>> = observeSeriesRules()
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     /** Recomputed whenever the set of recordings or their states change, not on every size tick. */
     val storage: StateFlow<StorageInfo?> = observeRecordings()
@@ -93,6 +111,10 @@ class RecordingsViewModel @Inject constructor(
     }
 
     fun stop(recordingId: Long) = stopRecording(recordingId)
+
+    fun cancelSeries(ruleId: Long) {
+        viewModelScope.launch { cancelSeriesRecording(ruleId) }
+    }
 }
 
 private val statusOrder = listOf(
@@ -102,13 +124,66 @@ private val statusOrder = listOf(
     RecordingStatus.FAILED,
 )
 
+/** One row of a status section: a single recording, or a Show Folder of several episodes of one show. */
+private sealed interface RecordingEntry {
+    val key: String
+    val sortMs: Long
+
+    data class Single(val recording: Recording) : RecordingEntry {
+        override val key: String get() = "recording:${recording.id}"
+        override val sortMs: Long get() = recording.startMs
+    }
+
+    data class Folder(val group: ShowGroup) : RecordingEntry {
+        override val key: String get() = "folder:${group.key}"
+        override val sortMs: Long get() = group.latest.startMs
+    }
+}
+
+/** The Show Folder open on screen, by its status section and its show key. */
+private data class OpenFolder(val status: RecordingStatus, val show: String)
+
+/** Shows of two or more episodes become folders; a lone recording stays a row of its own. */
+private fun entriesOf(recordings: List<Recording>): List<RecordingEntry> =
+    RecordingLibrary.groupByShow(recordings).flatMap { group ->
+        if (group.episodes.size > 1) {
+            listOf(RecordingEntry.Folder(group))
+        } else {
+            group.episodes.map { RecordingEntry.Single(it.recording) }
+        }
+    }
+
+/** Scheduled recordings come soonest first; everything else, the most recent first. */
+private fun sortEntries(status: RecordingStatus, entries: List<RecordingEntry>): List<RecordingEntry> =
+    if (status == RecordingStatus.SCHEDULED) entries.sortedBy { it.sortMs } else entries.sortedByDescending { it.sortMs }
+
 @Composable
 fun RecordingsScreen(actions: HomeActions, viewModel: RecordingsViewModel = hiltViewModel()) {
     val recordings by viewModel.recordings.collectAsStateWithLifecycle()
+    val seriesRules by viewModel.seriesRules.collectAsStateWithLifecycle()
     val storage by viewModel.storage.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var selectedId by remember { mutableStateOf<Long?>(null) }
+    var openFolder by remember { mutableStateOf<OpenFolder?>(null) }
+    var confirmingRuleId by remember { mutableStateOf<Long?>(null) }
     val list = recordings
+
+    val sections = remember(list) {
+        val all = list.orEmpty()
+        statusOrder.mapNotNull { status ->
+            val items = all.filter { it.status == status }
+            if (items.isEmpty()) null else status to sortEntries(status, entriesOf(items))
+        }
+    }
+    val folderGroup = remember(list, openFolder) {
+        openFolder?.let { open ->
+            list?.let { all -> RecordingLibrary.groupByShow(all.filter { it.status == open.status }).firstOrNull { it.key == open.show } }
+        }
+    }
+    // A folder whose last episode was deleted closes itself.
+    LaunchedEffect(openFolder, folderGroup, list) {
+        if (openFolder != null && folderGroup == null && list != null) openFolder = null
+    }
 
     Column(Modifier.fillMaxSize().padding(start = 20.dp, top = Dimens.SafeVertical, end = Dimens.SafeHorizontal)) {
         ScreenHeader(
@@ -124,29 +199,51 @@ fun RecordingsScreen(actions: HomeActions, viewModel: RecordingsViewModel = hilt
         )
         when {
             list == null -> LoadingBox()
-            list.isEmpty() -> EmptyState(
+            list.isEmpty() && seriesRules.isEmpty() -> EmptyState(
                 icon = Icons.Rounded.FiberManualRecord,
                 title = stringResource(R.string.recordings_empty_title),
                 message = stringResource(R.string.recordings_empty_message),
             )
-            else -> {
-                val grouped = remember(list) {
-                    statusOrder.mapNotNull { status ->
-                        val items = list.filter { it.status == status }
-                        if (items.isEmpty()) null else status to if (status == RecordingStatus.SCHEDULED) items.sortedBy { it.startMs } else items.sortedByDescending { it.startMs }
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 6.dp, end = 6.dp, bottom = Dimens.SafeVertical),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (seriesRules.isNotEmpty()) {
+                    item(key = "header-series", contentType = "header") {
+                        SectionLabel(stringResource(R.string.series_recordings_title), Modifier.padding(start = 10.dp, top = 12.dp, bottom = 4.dp))
+                    }
+                    items(seriesRules, key = { "series-${it.id}" }, contentType = { "series" }) { rule ->
+                        SeriesRuleRow(
+                            rule = rule,
+                            confirming = confirmingRuleId == rule.id,
+                            onCancel = {
+                                if (confirmingRuleId == rule.id) {
+                                    confirmingRuleId = null
+                                    viewModel.cancelSeries(rule.id)
+                                } else {
+                                    confirmingRuleId = rule.id
+                                }
+                            },
+                        )
                     }
                 }
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 6.dp, end = 6.dp, bottom = Dimens.SafeVertical),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    for ((status, items) in grouped) {
-                        item(key = "header-${status.name}", contentType = "header") {
-                            SectionLabel(stringResource(statusLabel(status)), Modifier.padding(start = 10.dp, top = 12.dp, bottom = 4.dp))
-                        }
-                        items(items, key = { it.id }, contentType = { "recording" }) { recording ->
-                            RecordingRow(recording, { selectedId = recording.id }, Modifier.focusMemory("recording:${recording.id}"))
+                for ((status, entries) in sections) {
+                    item(key = "header-${status.name}", contentType = "header") {
+                        SectionLabel(stringResource(statusLabel(status)), Modifier.padding(start = 10.dp, top = 12.dp, bottom = 4.dp))
+                    }
+                    items(entries, key = { it.key }, contentType = { it::class.simpleName }) { entry ->
+                        when (entry) {
+                            is RecordingEntry.Single -> RecordingRow(
+                                entry.recording,
+                                { selectedId = entry.recording.id },
+                                Modifier.focusMemory("recording:${entry.recording.id}"),
+                            )
+                            is RecordingEntry.Folder -> ShowFolderRow(
+                                entry.group,
+                                { openFolder = OpenFolder(status, entry.group.key) },
+                                Modifier.focusMemory(entry.key),
+                            )
                         }
                     }
                 }
@@ -154,6 +251,9 @@ fun RecordingsScreen(actions: HomeActions, viewModel: RecordingsViewModel = hilt
         }
     }
 
+    folderGroup?.let { group ->
+        ShowFolderDialog(group, onDismiss = { openFolder = null }, onOpen = { selectedId = it })
+    }
     val selected = list?.firstOrNull { it.id == selectedId }
     if (selected != null) {
         RecordingDialog(
@@ -220,6 +320,86 @@ private fun RecordingRow(recording: Recording, onClick: () -> Unit, modifier: Mo
             Text(context.sizeText(recording.sizeBytes), style = Type.Caption, color = dimContent(), maxLines = 1)
         }
         StatusBadge(recording.status)
+    }
+}
+
+/** A show with several recordings in one status. Its card shows the latest recording's date and the episode count. */
+@Composable
+private fun ShowFolderRow(group: ShowGroup, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val latest = group.latest
+    val count = group.episodes.size
+    ListRow(onClick, modifier, color = Palette.Surface.copy(alpha = 0.6f)) {
+        ChannelLogo(latest.channelLogoUrl, latest.channelName)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(group.title, style = Type.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                stringResource(R.string.recording_latest, TimeText.date(latest.startMs, currentLocale())),
+                style = Type.Caption,
+                color = dimContent(),
+                maxLines = 1,
+            )
+        }
+        Badge(pluralStringResource(R.plurals.recording_episode_count, count, count), Palette.SurfaceBright)
+    }
+}
+
+/** A Show Folder's episodes in broadcast order. Pressing one opens it, to play or delete it. */
+@Composable
+private fun ShowFolderDialog(group: ShowGroup, onDismiss: () -> Unit, onOpen: (Long) -> Unit) {
+    val latest = group.latest
+    val count = group.episodes.size
+    MDialog(onDismiss, maxWidth = 760.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ChannelLogo(latest.channelLogoUrl, latest.channelName, width = 72.dp, height = 48.dp)
+            Column(Modifier.weight(1f)) {
+                Text(group.title, style = Type.Headline, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    pluralStringResource(R.plurals.recording_episode_count, count, count) + "  ·  " +
+                        stringResource(R.string.recording_latest, TimeText.date(latest.startMs, currentLocale())),
+                    style = Type.Caption,
+                    color = dimContent(),
+                    maxLines = 1,
+                )
+            }
+        }
+        LazyColumn(
+            modifier = Modifier.heightIn(max = 460.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            itemsIndexed(group.episodes, key = { _, episode -> episode.recording.id }) { index, episode ->
+                RecordingRow(
+                    episode.recording,
+                    onClick = { onOpen(episode.recording.id) },
+                    modifier = Modifier.initialFocus(enabled = index == 0),
+                )
+            }
+        }
+    }
+}
+
+/** A series rule with its cancel button. Cancelling takes two presses of the same button, as deleting does. */
+@Composable
+private fun SeriesRuleRow(rule: SeriesRecordingRule, confirming: Boolean, onCancel: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Palette.Surface.copy(alpha = 0.6f))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(rule.displayTitle, style = Type.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.series_rule_caption), style = Type.Caption, color = dimContent(), maxLines = 1)
+        }
+        MButton(
+            text = stringResource(if (confirming) R.string.series_confirm_cancel else R.string.action_cancel_series),
+            onClick = onCancel,
+            modifier = Modifier.focusMemory("series:${rule.id}"),
+            icon = Icons.Rounded.Close,
+            style = ButtonStyle.DANGER,
+        )
     }
 }
 

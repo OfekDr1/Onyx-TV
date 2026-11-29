@@ -33,6 +33,21 @@ class SettingsUseCasesTest {
     }
 
     @Test
+    fun `every launch refreshes the channel list while auto sync is on`() = runTest {
+        val sync = FakeSyncRepository()
+        val settings = FakeSettingsRepository()
+        val start = StartBackgroundSyncUseCase(sync, settings)
+
+        start()
+        start()
+        assertEquals(2, sync.launchSyncs)
+
+        UpdateSettingsUseCase(settings).invoke { it.copy(autoSyncOnLaunch = false) }
+        start()
+        assertEquals(2, sync.launchSyncs)
+    }
+
+    @Test
     fun `auto sync is on by default`() {
         assertTrue(AppSettings().autoSyncOnLaunch)
     }

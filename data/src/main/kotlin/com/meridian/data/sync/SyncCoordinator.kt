@@ -5,9 +5,7 @@ import androidx.hilt.work.HiltWorker
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -22,6 +20,7 @@ import com.meridian.domain.repository.EpgRepository
 import com.meridian.domain.repository.JellyfinRepository
 import com.meridian.domain.repository.SourceRepository
 import com.meridian.domain.repository.SyncRepository
+import com.meridian.domain.usecase.ApplySeriesRecordingRulesUseCase
 import com.meridian.domain.util.WallClock
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -29,6 +28,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -59,6 +59,7 @@ class SyncCoordinator @Inject constructor(
     private val jellyfin: JellyfinRepository,
     private val preferences: AppPreferences,
     private val clock: WallClock,
+    private val applySeriesRules: ApplySeriesRecordingRulesUseCase,
     @ApplicationScope private val scope: CoroutineScope,
 ) : SyncRepository {
     private val _status = MutableStateFlow(SyncStatus())
@@ -87,14 +88,17 @@ class SyncCoordinator @Inject constructor(
         scope.launch { syncIptv(sourceId, setOf(SyncTarget.CHANNELS, SyncTarget.EPG), force = true) }
     }
 
+    override fun requestLaunchSync() {
+        // Separate launches: the channel list and the guide share one lock, and the library has its own.
+        scope.launch {
+            syncIptv(sources.getActiveSource()?.id, setOf(SyncTarget.CHANNELS, SyncTarget.EPG), force = false, forceChannels = true)
+        }
+        scope.launch { syncLibrary(force = false) }
+    }
+
     override fun scheduleBackgroundSync() {
         val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
         val workManager = WorkManager.getInstance(context)
-        workManager.enqueueUniqueWork(
-            STARTUP_WORK,
-            ExistingWorkPolicy.KEEP,
-            OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(constraints).build(),
-        )
         workManager.enqueueUniquePeriodicWork(
             PERIODIC_WORK,
             ExistingPeriodicWorkPolicy.KEEP,
@@ -108,12 +112,17 @@ class SyncCoordinator @Inject constructor(
         workManager.cancelUniqueWork(PERIODIC_WORK)
     }
 
-    private suspend fun syncIptv(sourceId: Long?, targets: Set<SyncTarget>, force: Boolean) = iptvLock.withLock {
+    private suspend fun syncIptv(
+        sourceId: Long?,
+        targets: Set<SyncTarget>,
+        force: Boolean,
+        forceChannels: Boolean = force,
+    ) = iptvLock.withLock {
         var source = sourceId?.let { sources.getSource(it) } ?: return@withLock
         val now = clock.now()
 
         if (SyncTarget.CHANNELS in targets &&
-            (force || SyncPolicy.isStale(source.lastChannelSyncMs, now, SyncPolicy.CHANNELS_MAX_AGE_MS))
+            (forceChannels || SyncPolicy.isStale(source.lastChannelSyncMs, now, SyncPolicy.CHANNELS_MAX_AGE_MS))
         ) {
             set(SyncTarget.CHANNELS, SyncState.Running())
             set(SyncTarget.CHANNELS, channels.sync(source.id).toState())
@@ -127,8 +136,20 @@ class SyncCoordinator @Inject constructor(
             set(SyncTarget.EPG, SyncState.Running())
             val result = epg.sync(source.id) { progress -> set(SyncTarget.EPG, SyncState.Running(progress)) }
             set(SyncTarget.EPG, result.toState())
+            if (result is Outcome.Ok) scheduleSeriesRecordings(source.id)
         } else {
             epg.prune(now)
+        }
+    }
+
+    /** Schedules the airings the series rules ask for. A failure here leaves the guide sync as it was, and is retried next time. */
+    private suspend fun scheduleSeriesRecordings(sourceId: Long) {
+        try {
+            applySeriesRules(sourceId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The next guide sync tries again.
         }
     }
 
@@ -154,6 +175,7 @@ class SyncCoordinator @Inject constructor(
     }
 
     private companion object {
+        /** Startup sync used to be queued under this name. It is still cancelled so an old queued job cannot run. */
         const val STARTUP_WORK = "meridian-startup-sync"
         const val PERIODIC_WORK = "meridian-periodic-sync"
         const val PERIODIC_HOURS = 6L

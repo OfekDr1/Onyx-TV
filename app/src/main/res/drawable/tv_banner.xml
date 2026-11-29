@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Android TV Leanback banner, 320x180dp. The emblem sits left of the ONYX TV wordmark. Letters are drawn as
+  geometric strokes, since a vector drawable cannot set text.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="#0B0F19"
+        android:pathData="M0,0h320v180h-320z" />
+    <path
+        android:strokeColor="#E5B84B"
+        android:strokeWidth="5"
+        android:pathData="M56,56 A34,34 0 1 1 56,124 A34,34 0 1 1 56,56 Z" />
+    <path
+        android:fillColor="#E5B84B"
+        android:pathData="M48,74 L48,106 L77,90 Z" />
+    <path
+        android:strokeColor="#E5B84B"
+        android:strokeWidth="6"
+        android:pathData="M117,73 H133 V107 H117 Z
+            M147,107 V73 L163,107 V73
+            M177,73 L185,88 L193,73 M185,88 V107
+            M207,73 L223,107 M223,73 L207,107
+            M251,73 H269 M260,73 V107
+            M283,73 L291,107 L299,73" />
+    <path
+        android:strokeColor="#E5B84B"
+        android:strokeWidth="2"
+        android:strokeAlpha="0.6"
+        android:pathData="M114,122 H302" />
+</vector>

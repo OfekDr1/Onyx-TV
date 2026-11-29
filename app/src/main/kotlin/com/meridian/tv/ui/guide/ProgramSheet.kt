@@ -10,6 +10,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,11 +33,16 @@ import com.meridian.domain.model.ProgramAction
 import com.meridian.domain.model.ProgramTiming
 import com.meridian.domain.model.Recording
 import com.meridian.domain.model.RecordingStatus
+import com.meridian.domain.model.SeriesRecordingRule
+import com.meridian.domain.usecase.CancelSeriesRecordingUseCase
 import com.meridian.domain.usecase.DeleteRecordingUseCase
 import com.meridian.domain.usecase.FindProgramRecordingUseCase
+import com.meridian.domain.usecase.FindSeriesRecordingRuleUseCase
 import com.meridian.domain.usecase.GetProgramActionsUseCase
 import com.meridian.domain.usecase.ScheduleProgramRecordingUseCase
 import com.meridian.domain.usecase.ScheduleRecordingResult
+import com.meridian.domain.usecase.ScheduleSeriesRecordingUseCase
+import com.meridian.domain.usecase.ScheduleSeriesResult
 import com.meridian.tv.R
 import com.meridian.tv.ui.components.Badge
 import com.meridian.tv.ui.components.ButtonStyle
@@ -63,6 +69,8 @@ data class ProgramSelection(val channel: Channel, val program: EpgProgram)
 data class ProgramSheetState(
     val selection: ProgramSelection? = null,
     val recording: Recording? = null,
+    /** The series rule the programme's show is recorded under. Null when it is not a series being recorded. */
+    val series: SeriesRecordingRule? = null,
     @param:StringRes val message: Int? = null,
 )
 
@@ -72,6 +80,9 @@ class ProgramSheetViewModel @Inject constructor(
     private val findRecording: FindProgramRecordingUseCase,
     private val scheduleRecording: ScheduleProgramRecordingUseCase,
     private val deleteRecording: DeleteRecordingUseCase,
+    private val findSeriesRule: FindSeriesRecordingRuleUseCase,
+    private val scheduleSeries: ScheduleSeriesRecordingUseCase,
+    private val cancelSeries: CancelSeriesRecordingUseCase,
 ) : ViewModel() {
     private val _state = MutableStateFlow(ProgramSheetState())
     val state: StateFlow<ProgramSheetState> = _state.asStateFlow()
@@ -81,7 +92,8 @@ class ProgramSheetViewModel @Inject constructor(
         _state.value = ProgramSheetState(selection)
         viewModelScope.launch {
             val pending = findRecording(selection.channel.id, selection.program)
-            _state.update { if (it.selection == selection) it.copy(recording = pending) else it }
+            val series = findSeriesRule(selection.program)
+            _state.update { if (it.selection == selection) it.copy(recording = pending, series = series) else it }
         }
     }
 
@@ -119,6 +131,43 @@ class ProgramSheetViewModel @Inject constructor(
         viewModelScope.launch {
             deleteRecording(recording.id)
             _state.update { if (it.selection == current.selection) it.copy(recording = null, message = R.string.recording_cancelled) else it }
+        }
+    }
+
+    fun recordSeries() {
+        val selection = _state.value.selection ?: return
+        viewModelScope.launch {
+            val result = scheduleSeries(selection.channel, selection.program)
+            val pending = findRecording(selection.channel.id, selection.program)
+            _state.update { state ->
+                if (state.selection != selection) return@update state
+                when (result) {
+                    is ScheduleSeriesResult.Scheduled -> state.copy(
+                        series = result.rule,
+                        recording = pending,
+                        message = R.string.series_recording_set,
+                    )
+                    is ScheduleSeriesResult.AlreadyRecording -> state.copy(
+                        series = result.rule,
+                        recording = pending,
+                        message = R.string.series_recording_already,
+                    )
+                    ScheduleSeriesResult.Untitled -> state.copy(message = R.string.series_untitled)
+                }
+            }
+        }
+    }
+
+    fun cancelSeriesRecording() {
+        val current = _state.value
+        val rule = current.series ?: return
+        viewModelScope.launch {
+            cancelSeries(rule.id)
+            val selection = current.selection ?: return@launch
+            val pending = findRecording(selection.channel.id, selection.program)
+            _state.update {
+                if (it.selection == selection) it.copy(series = null, recording = pending, message = R.string.series_recording_cancelled) else it
+            }
         }
     }
 }
@@ -219,6 +268,15 @@ fun ProgramSheet(
                         onClick = { if (recording == null) viewModel.record() else viewModel.cancelRecording() },
                     )
                 }
+            }
+            if (ProgramAction.RECORD in actions && program.title.isNotBlank()) {
+                val series = state.series.takeIf { state.selection == selection }
+                MButton(
+                    text = stringResource(if (series == null) R.string.record_series else R.string.action_cancel_series),
+                    icon = Icons.Rounded.Refresh,
+                    style = if (series == null) ButtonStyle.SECONDARY else ButtonStyle.DANGER,
+                    onClick = { if (series == null) viewModel.recordSeries() else viewModel.cancelSeriesRecording() },
+                )
             }
         }
         state.message?.let { Text(stringResource(it), style = Type.Caption, color = Palette.Accent) }

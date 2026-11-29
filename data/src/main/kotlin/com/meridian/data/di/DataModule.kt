@@ -2,6 +2,7 @@ package com.meridian.data.di
 
 import android.content.Context
 import androidx.room.Room
+import com.meridian.data.db.MIGRATION_1_2
 import com.meridian.data.db.MeridianDatabase
 import com.meridian.data.recording.StreamRecordingEngine
 import com.meridian.data.remote.arr.ArrApi
@@ -13,6 +14,7 @@ import com.meridian.data.repository.EpgRepositoryImpl
 import com.meridian.data.repository.JellyfinRepositoryImpl
 import com.meridian.data.repository.RecordingRepositoryImpl
 import com.meridian.data.repository.SeerrRepositoryImpl
+import com.meridian.data.repository.SeriesRecordingRepositoryImpl
 import com.meridian.data.repository.SourceRepositoryImpl
 import com.meridian.data.security.KeystoreSecretCipher
 import com.meridian.data.security.SecretCipher
@@ -25,6 +27,7 @@ import com.meridian.domain.repository.RecordingEngine
 import com.meridian.domain.repository.RecordingRepository
 import com.meridian.domain.repository.SeerrRepository
 import com.meridian.domain.repository.SettingsRepository
+import com.meridian.domain.repository.SeriesRecordingRepository
 import com.meridian.domain.repository.SourceRepository
 import com.meridian.domain.repository.SyncRepository
 import com.meridian.domain.util.AppDispatchers
@@ -122,7 +125,9 @@ object DataModule {
     @Provides
     @Singleton
     fun database(@ApplicationContext context: Context): MeridianDatabase =
-        Room.databaseBuilder(context, MeridianDatabase::class.java, MeridianDatabase.NAME).build()
+        Room.databaseBuilder(context, MeridianDatabase::class.java, MeridianDatabase.NAME)
+            .addMigrations(MIGRATION_1_2)
+            .build()
 }
 
 @Module
@@ -149,4 +154,6 @@ abstract class DataBindings {
     @Binds abstract fun codecSupport(impl: AndroidCodecSupport): CodecSupport
 
     @Binds abstract fun seerr(impl: SeerrRepositoryImpl): SeerrRepository
+
+    @Binds abstract fun seriesRecordings(impl: SeriesRecordingRepositoryImpl): SeriesRecordingRepository
 }

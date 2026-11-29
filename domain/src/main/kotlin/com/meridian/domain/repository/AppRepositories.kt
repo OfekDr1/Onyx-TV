@@ -43,7 +43,13 @@ interface SyncRepository {
     /** Refreshes one source's channels and guide regardless of age, outliving the caller. */
     fun requestSource(sourceId: Long)
 
-    /** Queues the startup sync and keeps a periodic refresh registered. */
+    /**
+     * Launch refresh, outliving the caller: the channel list now, whatever its age, while the guide and the
+     * library follow their usual age rules. Runs in the background and never holds up playback.
+     */
+    fun requestLaunchSync()
+
+    /** Keeps the periodic refresh registered. */
     fun scheduleBackgroundSync()
 
     /** Drops the startup and periodic syncs. Manual syncs are unaffected. */

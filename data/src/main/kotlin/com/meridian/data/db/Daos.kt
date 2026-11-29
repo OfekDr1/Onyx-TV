@@ -271,6 +271,27 @@ interface RecordingDao {
 }
 
 @Dao
+interface SeriesRecordingDao {
+    @Query("SELECT * FROM series_recording_rules ORDER BY createdAtMs, id")
+    fun observeAll(): Flow<List<SeriesRecordingRuleEntity>>
+
+    @Query("SELECT * FROM series_recording_rules ORDER BY createdAtMs, id")
+    suspend fun all(): List<SeriesRecordingRuleEntity>
+
+    @Query("SELECT * FROM series_recording_rules WHERE id = :id")
+    suspend fun get(id: Long): SeriesRecordingRuleEntity?
+
+    @Query("SELECT * FROM series_recording_rules WHERE normalizedShowTitle = :normalizedShowTitle")
+    suspend fun findByTitle(normalizedShowTitle: String): SeriesRecordingRuleEntity?
+
+    @Insert
+    suspend fun insert(rule: SeriesRecordingRuleEntity): Long
+
+    @Query("DELETE FROM series_recording_rules WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
+@Dao
 interface VodDao {
     @Query("SELECT * FROM vod_items WHERE type = :type ORDER BY sortName")
     fun observeByType(type: String): Flow<List<VodItemEntity>>

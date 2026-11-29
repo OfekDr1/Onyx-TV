@@ -16,6 +16,7 @@ import com.meridian.domain.model.SeerrRequestOptions
 import com.meridian.domain.model.SeerrServer
 import com.meridian.domain.model.SeerrSettings
 import com.meridian.domain.model.SeerrUser
+import com.meridian.domain.model.SeriesRecordingRule
 import com.meridian.domain.model.SimilarItem
 import com.meridian.domain.model.TitleRef
 import com.meridian.domain.model.Channel
@@ -53,6 +54,7 @@ import com.meridian.domain.repository.RecordingEngine
 import com.meridian.domain.repository.RecordingRepository
 import com.meridian.domain.repository.RecordingScheduler
 import com.meridian.domain.repository.SeerrRepository
+import com.meridian.domain.repository.SeriesRecordingRepository
 import com.meridian.domain.repository.SettingsRepository
 import com.meridian.domain.repository.SourceRepository
 import com.meridian.domain.repository.SyncRepository
@@ -152,6 +154,30 @@ class FakeRecordingRepository : RecordingRepository {
     override suspend fun isWritable(location: String): Boolean = location.startsWith("/mnt/")
 }
 
+class FakeSeriesRecordingRepository : SeriesRecordingRepository {
+    private val stored = MutableStateFlow<List<SeriesRecordingRule>>(emptyList())
+    private var nextId = 1L
+
+    override fun observeRules(): Flow<List<SeriesRecordingRule>> = stored
+
+    override suspend fun rules(): List<SeriesRecordingRule> = stored.value
+
+    override suspend fun get(id: Long): SeriesRecordingRule? = stored.value.firstOrNull { it.id == id }
+
+    override suspend fun findRule(normalizedShowTitle: String): SeriesRecordingRule? =
+        stored.value.firstOrNull { it.normalizedShowTitle == normalizedShowTitle }
+
+    override suspend fun add(rule: SeriesRecordingRule): SeriesRecordingRule {
+        val saved = rule.copy(id = nextId++)
+        stored.value = stored.value + saved
+        return saved
+    }
+
+    override suspend fun delete(id: Long) {
+        stored.value = stored.value.filterNot { it.id == id }
+    }
+}
+
 class FakeSettingsRepository(initial: AppSettings = AppSettings()) : SettingsRepository {
     private val state = MutableStateFlow(initial)
 
@@ -194,6 +220,12 @@ class FakeSyncRepository : SyncRepository {
     }
 
     override fun requestSource(sourceId: Long) = unused()
+
+    var launchSyncs = 0
+
+    override fun requestLaunchSync() {
+        launchSyncs++
+    }
 
     override fun scheduleBackgroundSync() {
         scheduled++

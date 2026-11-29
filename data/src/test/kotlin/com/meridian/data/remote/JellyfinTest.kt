@@ -156,7 +156,7 @@ class JellyfinTest {
     @Test
     fun `authorization header identifies the client and stays header-safe`() {
         assertEquals(
-            "MediaBrowser Client=\"Meridian TV\", Device=\"SHIELD TV\", DeviceId=\"abc-123\", Version=\"1.0.0\", Token=\"tok\"",
+            "MediaBrowser Client=\"Onyx TV\", Device=\"SHIELD TV\", DeviceId=\"abc-123\", Version=\"1.0.0\", Token=\"tok\"",
             JellyfinAuth.header("abc-123", "SHIELD \"TV\"", "1.0.0", "tok"),
         )
         val anonymous = JellyfinAuth.header("abc-123", "טלוויזיה", "1.0.0", null)

@@ -132,7 +132,7 @@ interface JellyfinApi {
 }
 
 object JellyfinAuth {
-    const val CLIENT_NAME = "Meridian TV"
+    const val CLIENT_NAME = "Onyx TV"
 
     /** The `Authorization` header value Jellyfin expects from every client request. */
     fun header(deviceId: String, deviceName: String, clientVersion: String, token: String?): String =

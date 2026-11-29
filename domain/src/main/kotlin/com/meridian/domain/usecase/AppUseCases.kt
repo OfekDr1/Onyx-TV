@@ -106,13 +106,21 @@ class SyncSourceUseCase @Inject constructor(private val sync: SyncRepository) {
     operator fun invoke(sourceId: Long) = sync.requestSource(sourceId)
 }
 
-/** Applies the "auto-sync on launch" preference: registers the automatic syncs, or removes them. */
+/**
+ * Applies the "auto-sync on launch" preference. When it is on, every launch refreshes the channel list in the
+ * background, and the periodic refresh stays registered. When it is off, both are removed.
+ */
 class StartBackgroundSyncUseCase @Inject constructor(
     private val sync: SyncRepository,
     private val settings: SettingsRepository,
 ) {
     suspend operator fun invoke() {
-        if (settings.current().autoSyncOnLaunch) sync.scheduleBackgroundSync() else sync.cancelBackgroundSync()
+        if (settings.current().autoSyncOnLaunch) {
+            sync.scheduleBackgroundSync()
+            sync.requestLaunchSync()
+        } else {
+            sync.cancelBackgroundSync()
+        }
     }
 }
 

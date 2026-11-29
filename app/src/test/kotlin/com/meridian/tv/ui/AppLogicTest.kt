@@ -158,7 +158,7 @@ class AppLogicTest {
     fun pluralsExistInBothLanguagesAndAlwaysCoverTheGeneralCase() {
         val english = pluralsOf("values")
         val hebrew = pluralsOf("values-iw")
-        assertEquals(setOf("count_channels", "count_programs", "count_titles"), english.keys)
+        assertEquals(setOf("count_channels", "count_programs", "count_titles", "recording_episode_count"), english.keys)
         assertEquals(english.keys, hebrew.keys)
         for (name in english.keys) {
             assertEquals(listOf("%1\$d"), placeholders(english.getValue(name).getValue("other")))

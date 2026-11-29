@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Meridian TV</string>
+    <string name="app_name">Onyx TV</string>
 
     <!-- Navigation -->
     <string name="nav_home">Home</string>
@@ -190,6 +190,10 @@
         <item quantity="one">%1$d programme</item>
         <item quantity="other">%1$d programmes</item>
     </plurals>
+    <plurals name="recording_episode_count">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
     <plurals name="count_titles">
         <item quantity="one">%1$d title</item>
         <item quantity="other">%1$d titles</item>
@@ -222,6 +226,16 @@
     <string name="recording_cancelled">Recording cancelled.</string>
     <string name="recording_in_progress">Recording in progress</string>
     <string name="recording_is_scheduled">Set to record</string>
+    <string name="record_series">Record Series</string>
+    <string name="action_cancel_series">Cancel Series</string>
+    <string name="series_recordings_title">Scheduled Series</string>
+    <string name="series_rule_caption">New episodes are recorded automatically</string>
+    <string name="series_confirm_cancel">Press again to cancel</string>
+    <string name="series_recording_set">Series recording set. New episodes will record automatically.</string>
+    <string name="series_recording_already">This series is already set to record.</string>
+    <string name="series_recording_cancelled">Series recording cancelled.</string>
+    <string name="series_untitled">This programme has no name to record a series by.</string>
+    <string name="recording_latest">Latest: %1$s</string>
     <string name="recording_error_missed">The recording was missed because the device was off or the app was closed.</string>
     <string name="recording_error_no_data">The channel sent no video.</string>
     <string name="recording_error_stream">The stream could not be opened or kept dropping.</string>
@@ -277,7 +291,7 @@
     <string name="settings_jellyfin_user">Signed in as %1$s</string>
     <string name="settings_sync">Sync now</string>
     <string name="settings_about">About</string>
-    <string name="settings_version">Meridian TV %1$s</string>
+    <string name="settings_version">Onyx TV %1$s</string>
     <string name="source_type_xtream">Xtream Codes</string>
     <string name="source_type_m3u">M3U playlist</string>
     <string name="source_active">ACTIVE</string>
