@@ -226,7 +226,7 @@
     <string name="recording_cancelled">Recording cancelled.</string>
     <string name="recording_in_progress">Recording in progress</string>
     <string name="recording_is_scheduled">Set to record</string>
-    <string name="record_series">Record Series</string>
+    <string name="record_series">Record All Episodes</string>
     <string name="action_cancel_series">Cancel Series</string>
     <string name="series_recordings_title">Scheduled Series</string>
     <string name="series_rule_caption">New episodes are recorded automatically</string>

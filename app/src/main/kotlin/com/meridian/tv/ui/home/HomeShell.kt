@@ -302,7 +302,7 @@ private fun NavigationRail(
                 Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Palette.Accent),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("M", style = Type.Title, color = Palette.OnAccent, fontWeight = FontWeight.Black)
+                Text("O", style = Type.Title, color = Palette.OnAccent, fontWeight = FontWeight.Black)
             }
             if (expanded) {
                 Text(stringResource(R.string.app_name), style = Type.Title, maxLines = 1, overflow = TextOverflow.Clip)

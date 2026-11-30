@@ -44,8 +44,8 @@ interface SyncRepository {
     fun requestSource(sourceId: Long)
 
     /**
-     * Launch refresh, outliving the caller: the channel list now, whatever its age, while the guide and the
-     * library follow their usual age rules. Runs in the background and never holds up playback.
+     * Launch refresh, outliving the caller: the channel list, the guide (followed by the series rules) and the
+     * Jellyfin library all run now, whatever their age. Runs in the background and never holds up playback.
      */
     fun requestLaunchSync()
 

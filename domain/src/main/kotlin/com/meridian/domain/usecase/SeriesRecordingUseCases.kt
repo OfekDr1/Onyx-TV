@@ -5,6 +5,7 @@ import com.meridian.domain.logic.RecordingTitleParser
 import com.meridian.domain.logic.SeriesRecordingPlanner
 import com.meridian.domain.model.Channel
 import com.meridian.domain.model.EpgProgram
+import com.meridian.domain.model.Recording
 import com.meridian.domain.model.RecordingStatus
 import com.meridian.domain.model.SeriesRecordingRule
 import com.meridian.domain.repository.ChannelRepository
@@ -12,6 +13,7 @@ import com.meridian.domain.repository.EpgRepository
 import com.meridian.domain.repository.RecordingRepository
 import com.meridian.domain.repository.RecordingScheduler
 import com.meridian.domain.repository.SeriesRecordingRepository
+import com.meridian.domain.repository.SourceRepository
 import com.meridian.domain.util.WallClock
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
@@ -59,6 +61,35 @@ class ScheduleSeriesRecordingUseCase @Inject constructor(
             ),
         )
         return ScheduleSeriesResult.Scheduled(rule, applyRules.forRule(rule, channel.sourceId))
+    }
+}
+
+/**
+ * Starts recording a series from a recording the viewer already has, on the channel it was recorded from. Airings
+ * already in the guide are scheduled straight away, as they are when the series starts from the guide.
+ */
+class ScheduleSeriesFromRecordingUseCase @Inject constructor(
+    private val rules: SeriesRecordingRepository,
+    private val sources: SourceRepository,
+    private val applyRules: ApplySeriesRecordingRulesUseCase,
+    private val clock: WallClock,
+) {
+    suspend operator fun invoke(recording: Recording): ScheduleSeriesResult {
+        val parsed = RecordingTitleParser.parse(recording.title)
+        if (recording.title.isBlank() || parsed.normalizedShowTitle.isBlank()) return ScheduleSeriesResult.Untitled
+        val key = parsed.normalizedShowTitle.lowercase()
+        rules.findRule(key)?.let { return ScheduleSeriesResult.AlreadyRecording(it) }
+        val rule = rules.add(
+            SeriesRecordingRule(
+                id = 0,
+                normalizedShowTitle = key,
+                displayTitle = parsed.normalizedShowTitle,
+                channelId = recording.channelId,
+                createdAtMs = clock.now(),
+            ),
+        )
+        val sourceId = sources.getActiveSource()?.id ?: return ScheduleSeriesResult.Scheduled(rule, 0)
+        return ScheduleSeriesResult.Scheduled(rule, applyRules.forRule(rule, sourceId))
     }
 }
 

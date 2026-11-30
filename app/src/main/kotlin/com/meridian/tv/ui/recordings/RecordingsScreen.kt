@@ -3,6 +3,7 @@ package com.meridian.tv.ui.recordings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +54,7 @@ import com.meridian.domain.usecase.DeleteRecordingUseCase
 import com.meridian.domain.usecase.GetRecordingStorageUseCase
 import com.meridian.domain.usecase.GetSeriesRecordingRulesUseCase
 import com.meridian.domain.usecase.ObserveRecordingsUseCase
+import com.meridian.domain.usecase.ScheduleSeriesFromRecordingUseCase
 import com.meridian.domain.usecase.StopRecordingUseCase
 import com.meridian.tv.R
 import com.meridian.tv.ui.components.Badge
@@ -92,6 +95,7 @@ class RecordingsViewModel @Inject constructor(
     private val deleteRecording: DeleteRecordingUseCase,
     private val stopRecording: StopRecordingUseCase,
     private val cancelSeriesRecording: CancelSeriesRecordingUseCase,
+    private val scheduleSeriesFromRecording: ScheduleSeriesFromRecordingUseCase,
 ) : ViewModel() {
     val recordings: StateFlow<List<Recording>?> = observeRecordings()
         .stateIn(viewModelScope, SharingStarted.Lazily, null)
@@ -114,6 +118,10 @@ class RecordingsViewModel @Inject constructor(
 
     fun cancelSeries(ruleId: Long) {
         viewModelScope.launch { cancelSeriesRecording(ruleId) }
+    }
+
+    fun recordSeries(recording: Recording) {
+        viewModelScope.launch { scheduleSeriesFromRecording(recording) }
     }
 }
 
@@ -252,12 +260,24 @@ fun RecordingsScreen(actions: HomeActions, viewModel: RecordingsViewModel = hilt
     }
 
     folderGroup?.let { group ->
-        ShowFolderDialog(group, onDismiss = { openFolder = null }, onOpen = { selectedId = it })
+        val series = seriesRules.firstOrNull { it.normalizedShowTitle == group.key }
+        ShowFolderDialog(
+            group = group,
+            series = series,
+            onRecordSeries = { viewModel.recordSeries(group.latest) },
+            onCancelSeries = { series?.let { viewModel.cancelSeries(it.id) } },
+            onDismiss = { openFolder = null },
+            onOpen = { selectedId = it },
+        )
     }
     val selected = list?.firstOrNull { it.id == selectedId }
     if (selected != null) {
+        val series = seriesRules.firstOrNull { it.normalizedShowTitle == RecordingLibrary.showKey(selected) }
         RecordingDialog(
             recording = selected,
+            series = series,
+            onRecordSeries = { viewModel.recordSeries(selected) },
+            onCancelSeries = { series?.let { viewModel.cancelSeries(it.id) } },
             onDismiss = { selectedId = null },
             onPlay = {
                 selectedId = null
@@ -345,7 +365,14 @@ private fun ShowFolderRow(group: ShowGroup, onClick: () -> Unit, modifier: Modif
 
 /** A Show Folder's episodes in broadcast order. Pressing one opens it, to play or delete it. */
 @Composable
-private fun ShowFolderDialog(group: ShowGroup, onDismiss: () -> Unit, onOpen: (Long) -> Unit) {
+private fun ShowFolderDialog(
+    group: ShowGroup,
+    series: SeriesRecordingRule?,
+    onRecordSeries: () -> Unit,
+    onCancelSeries: () -> Unit,
+    onDismiss: () -> Unit,
+    onOpen: (Long) -> Unit,
+) {
     val latest = group.latest
     val count = group.episodes.size
     MDialog(onDismiss, maxWidth = 760.dp) {
@@ -361,6 +388,9 @@ private fun ShowFolderDialog(group: ShowGroup, onDismiss: () -> Unit, onOpen: (L
                     maxLines = 1,
                 )
             }
+        }
+        if (group.key.isNotBlank()) {
+            SeriesButton(series, onRecordSeries, onCancelSeries)
         }
         LazyColumn(
             modifier = Modifier.heightIn(max = 460.dp),
@@ -403,9 +433,24 @@ private fun SeriesRuleRow(rule: SeriesRecordingRule, confirming: Boolean, onCanc
     }
 }
 
+/** Starts automatic recording of every episode of a show, or cancels the rule that does it. */
+@Composable
+private fun SeriesButton(series: SeriesRecordingRule?, onRecord: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+    MButton(
+        text = stringResource(if (series == null) R.string.record_series else R.string.action_cancel_series),
+        onClick = { if (series == null) onRecord() else onCancel() },
+        modifier = modifier,
+        icon = Icons.Rounded.Refresh,
+        style = if (series == null) ButtonStyle.SECONDARY else ButtonStyle.DANGER,
+    )
+}
+
 @Composable
 private fun RecordingDialog(
     recording: Recording,
+    series: SeriesRecordingRule?,
+    onRecordSeries: () -> Unit,
+    onCancelSeries: () -> Unit,
     onDismiss: () -> Unit,
     onPlay: () -> Unit,
     onStop: () -> Unit,
@@ -432,7 +477,11 @@ private fun RecordingDialog(
         if (recording.sizeBytes > 0) {
             Text(context.sizeText(recording.sizeBytes), style = Type.Caption, color = Palette.TextFaint)
         }
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        FlowRow(
+            Modifier.fillMaxWidth().padding(top = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             var focusClaimed = false
             if (recording.isPlayable) {
                 MButton(stringResource(R.string.action_play), onPlay, Modifier.initialFocus(), Icons.Rounded.PlayArrow, ButtonStyle.PRIMARY)
@@ -456,6 +505,9 @@ private fun RecordingDialog(
                 icon = Icons.Rounded.Delete,
                 style = ButtonStyle.DANGER,
             )
+            if (RecordingLibrary.showKey(recording).isNotBlank()) {
+                SeriesButton(series, onRecordSeries, onCancelSeries)
+            }
         }
     }
 }

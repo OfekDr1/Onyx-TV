@@ -27,6 +27,9 @@ object RecordingLibrary {
         { it.recording.startMs },
     )
 
+    /** The lowercase show key a recording is grouped under, and a series rule is matched by. */
+    fun showKey(recording: Recording): String = RecordingTitleParser.parse(recording.title).normalizedShowTitle.lowercase()
+
     /** Groups recordings whose titles name the same show. Groups are ordered as the input first meets them. */
     fun groupByShow(recordings: List<Recording>): List<ShowGroup> {
         val parsed = recordings.map { it to RecordingTitleParser.parse(it.title) }

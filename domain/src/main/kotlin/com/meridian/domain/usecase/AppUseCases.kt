@@ -107,8 +107,8 @@ class SyncSourceUseCase @Inject constructor(private val sync: SyncRepository) {
 }
 
 /**
- * Applies the "auto-sync on launch" preference. When it is on, every launch refreshes the channel list in the
- * background, and the periodic refresh stays registered. When it is off, both are removed.
+ * Applies the "auto-sync on launch" preference. When it is on, every launch runs the channel, guide and library
+ * syncs in the background, and the periodic refresh stays registered. When it is off, both are removed.
  */
 class StartBackgroundSyncUseCase @Inject constructor(
     private val sync: SyncRepository,

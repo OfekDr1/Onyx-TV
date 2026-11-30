@@ -91,9 +91,13 @@ class SyncCoordinator @Inject constructor(
     override fun requestLaunchSync() {
         // Separate launches: the channel list and the guide share one lock, and the library has its own.
         scope.launch {
-            syncIptv(sources.getActiveSource()?.id, setOf(SyncTarget.CHANNELS, SyncTarget.EPG), force = false, forceChannels = true)
+            syncIptv(sources.getActiveSource()?.id, setOf(SyncTarget.CHANNELS, SyncTarget.EPG), force = true)
         }
-        scope.launch { syncLibrary(force = false) }
+        scope.launch {
+            // Asking the server to rescan is best effort: it needs admin rights, and the sync below runs either way.
+            if (jellyfin.currentSession() != null) jellyfin.requestLibraryScan()
+            syncLibrary(force = true)
+        }
     }
 
     override fun scheduleBackgroundSync() {

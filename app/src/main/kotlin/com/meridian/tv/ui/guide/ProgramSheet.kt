@@ -3,6 +3,7 @@ package com.meridian.tv.ui.guide
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -231,7 +232,12 @@ fun ProgramSheet(
                 Text(stringResource(label), style = Type.Caption, color = Palette.TextDim)
             }
         }
-        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        // A flow wraps the buttons onto a second line rather than pushing the series button off the dialog.
+        FlowRow(
+            Modifier.padding(top = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             actions.forEachIndexed { index, action ->
                 val focus = Modifier.initialFocus(enabled = index == 0)
                 when (action) {

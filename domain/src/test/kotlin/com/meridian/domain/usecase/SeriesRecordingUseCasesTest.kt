@@ -2,9 +2,11 @@ package com.meridian.domain.usecase
 
 import com.meridian.domain.model.Channel
 import com.meridian.domain.model.EpgProgram
+import com.meridian.domain.model.IptvSource
 import com.meridian.domain.model.Recording
 import com.meridian.domain.model.RecordingStatus
 import com.meridian.domain.model.SeriesRecordingRule
+import com.meridian.domain.model.SourceType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -63,6 +65,21 @@ class SeriesRecordingUseCasesTest {
 
         val again = h.schedule(channel, program("News Show - פרק 5", 20 * 86_400_000L + 15 * hour))
         assertIs<ScheduleSeriesResult.AlreadyRecording>(again)
+        assertEquals(1, h.rules.rules().size)
+    }
+
+    @Test
+    fun aSeriesStartedFromAFinishedRecordingUsesItsChannel() = runTest {
+        val h = Harness(listOf(program("News Show - פרק 3", now + hour)))
+        val source = FakeSourceRepository(IptvSource(id = 1, name = "Source", type = SourceType.M3U))
+        val start = ScheduleSeriesFromRecordingUseCase(h.rules, source, h.apply, h.clock)
+
+        val result = assertIs<ScheduleSeriesResult.Scheduled>(start(recording(7, "News Show - פרק 2", now - hour, RecordingStatus.COMPLETED)))
+
+        assertEquals("news show", result.rule.normalizedShowTitle)
+        assertEquals("a", result.rule.channelId)
+        assertEquals(1, result.episodes)
+        assertIs<ScheduleSeriesResult.AlreadyRecording>(start(recording(8, "News Show - פרק 5", now, RecordingStatus.COMPLETED)))
         assertEquals(1, h.rules.rules().size)
     }
 

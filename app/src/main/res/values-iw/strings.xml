@@ -230,7 +230,7 @@
     <string name="recording_cancelled">ההקלטה בוטלה.</string>
     <string name="recording_in_progress">ההקלטה מתבצעת</string>
     <string name="recording_is_scheduled">מוגדרת להקלטה</string>
-    <string name="record_series">הקלט סדרה</string>
+    <string name="record_series">הקלט כל פרק של הסדרה</string>
     <string name="action_cancel_series">בטל הקלטת סדרה</string>
     <string name="series_recordings_title">סדרות מתוכננות</string>
     <string name="series_rule_caption">פרקים חדשים יוקלטו אוטומטית</string>

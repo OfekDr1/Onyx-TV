@@ -576,7 +576,6 @@ fun PlayerScreen(
         TopStatus(
             ui = ui,
             digits = digits,
-            showRecording = live && ui.recording != null,
             // In a right-to-left layout the start corner is where the clock sits.
             startInset = if (clockVisible && rtl) 72.dp else 28.dp,
         ) {
@@ -657,12 +656,11 @@ private fun VideoSurface(player: ExoPlayer) {
     )
 }
 
-/** Typed channel digits, transient notices and the recording light, along the top edge. */
+/** Typed channel digits, transient notices and the time shift position, along the top edge. */
 @Composable
 private fun BoxScope.TopStatus(
     ui: PlayerUiState,
     digits: String,
-    showRecording: Boolean,
     startInset: Dp,
     timeshift: @Composable () -> Unit,
 ) {
@@ -670,17 +668,6 @@ private fun BoxScope.TopStatus(
         modifier = Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = startInset),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (showRecording) {
-            Row(
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.6f))
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(Icons.Rounded.FiberManualRecord, contentDescription = null, tint = Palette.Live, modifier = Modifier.size(14.dp))
-                Text(stringResource(R.string.badge_rec), style = Type.Overline, color = Color.White)
-            }
-        }
         timeshift()
     }
     if (digits.isNotEmpty()) {
@@ -752,6 +739,17 @@ private fun LiveBar(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (channel.isFavorite) Icon(Icons.Rounded.Star, null, tint = Palette.Accent, modifier = Modifier.size(22.dp))
+                    if (ui.recording != null) {
+                        Row(
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.6f))
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(Icons.Rounded.FiberManualRecord, contentDescription = null, tint = Palette.Live, modifier = Modifier.size(14.dp))
+                            Text(stringResource(R.string.badge_rec), style = Type.Overline, color = Color.White)
+                        }
+                    }
                 }
                 if (program != null) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
