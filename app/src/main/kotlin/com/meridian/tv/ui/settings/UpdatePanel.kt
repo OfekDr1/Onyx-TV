@@ -1,5 +1,6 @@
 package com.meridian.tv.ui.settings
 
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -16,6 +17,7 @@ import androidx.tv.material3.Text
 import com.meridian.domain.model.AppRelease
 import com.meridian.tv.BuildConfig
 import com.meridian.tv.R
+import com.meridian.tv.ui.components.ActionButtonMinHeight
 import com.meridian.tv.ui.components.ButtonStyle
 import com.meridian.tv.ui.components.MButton
 import com.meridian.tv.ui.components.ProgressLine
@@ -40,7 +42,10 @@ internal fun UpdatePanel(state: UpdateUiState, onCheck: () -> Unit, onInstall: (
             icon = Icons.Rounded.Refresh,
             onClick = onCheck,
             enabled = !busy,
-            modifier = Modifier.padding(start = 10.dp, top = 6.dp).focusMemory("update:check"),
+            modifier = Modifier
+                .defaultMinSize(minHeight = ActionButtonMinHeight)
+                .padding(start = 10.dp, top = 6.dp)
+                .focusMemory("update:check"),
         )
         UpdateStatus(state, onInstall)
     }
@@ -73,7 +78,10 @@ private fun UpdateStatus(state: UpdateUiState, onInstall: (AppRelease) -> Unit) 
                     icon = Icons.Rounded.Download,
                     style = ButtonStyle.PRIMARY,
                     onClick = { onInstall(state.release) },
-                    modifier = Modifier.padding(start = 10.dp, top = 6.dp).focusMemory("update:install"),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = ActionButtonMinHeight)
+                        .padding(start = 10.dp, top = 6.dp)
+                        .focusMemory("update:install"),
                 )
             } else {
                 UpdateLine(stringResource(R.string.update_no_package), Palette.TextDim)

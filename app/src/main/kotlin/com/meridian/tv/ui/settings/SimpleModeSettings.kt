@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import com.meridian.domain.logic.PinCode
 import com.meridian.tv.R
+import com.meridian.tv.ui.components.ActionButtonMinHeight
+import com.meridian.tv.ui.components.ActionButtonPadding
 import com.meridian.tv.ui.components.MButton
 import com.meridian.tv.ui.components.MDialog
 import com.meridian.tv.ui.components.focusMemory
@@ -93,7 +96,12 @@ internal fun PinDialog(
                 }
             }
         }
-        MButton(stringResource(R.string.action_cancel), onDismiss)
+        MButton(
+            text = stringResource(R.string.action_cancel),
+            onClick = onDismiss,
+            modifier = Modifier.defaultMinSize(minHeight = ActionButtonMinHeight),
+            contentPadding = ActionButtonPadding,
+        )
     }
 }
 
@@ -147,7 +155,13 @@ internal fun SimpleModeExitDialog(wrongPin: Boolean, onSubmit: (String) -> Unit,
 
 @Composable
 private fun PinKey(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    MButton(text = label, onClick = onClick, modifier = modifier.width(96.dp), enabled = enabled)
+    MButton(
+        text = label,
+        onClick = onClick,
+        modifier = modifier.width(96.dp).defaultMinSize(minHeight = ActionButtonMinHeight),
+        enabled = enabled,
+        contentPadding = ActionButtonPadding,
+    )
 }
 
 private fun String.withDigit(digit: String): String = if (length < PinCode.LENGTH) this + digit else this

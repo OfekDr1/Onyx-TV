@@ -1,22 +1,33 @@
 package com.meridian.tv.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import com.meridian.domain.model.NasExportSettings
 import com.meridian.domain.model.NasFailure
 import com.meridian.tv.R
+import com.meridian.tv.ui.components.ActionButtonMinHeight
+import com.meridian.tv.ui.components.ActionButtonPadding
 import com.meridian.tv.ui.components.ButtonStyle
 import com.meridian.tv.ui.components.MButton
 import com.meridian.tv.ui.components.MDialog
@@ -85,53 +96,80 @@ internal fun NasEditDialog(
         username = username.trim(),
         password = password,
     )
-    MDialog(onDismiss = onDismiss, maxWidth = 620.dp) {
-        Text(stringResource(R.string.nas_edit_title), style = Type.Headline)
-        TvTextField(
-            value = host,
-            onValueChange = { host = it },
-            label = stringResource(R.string.nas_host),
-            placeholder = stringResource(R.string.nas_host_hint),
-            keyboardType = KeyboardType.Uri,
-            imeAction = ImeAction.Next,
-        )
-        TvTextField(
-            value = share,
-            onValueChange = { share = it },
-            label = stringResource(R.string.nas_share),
-            imeAction = ImeAction.Next,
-        )
-        TvTextField(
-            value = baseFolder,
-            onValueChange = { baseFolder = it },
-            label = stringResource(R.string.nas_base_folder),
-            placeholder = stringResource(R.string.nas_base_folder_hint),
-            imeAction = ImeAction.Next,
-        )
-        TvTextField(
-            value = username,
-            onValueChange = { username = it },
-            label = stringResource(R.string.nas_username),
-            imeAction = ImeAction.Next,
-        )
-        TvTextField(
-            value = password,
-            onValueChange = { password = it },
-            label = stringResource(R.string.nas_password),
-            isPassword = true,
-        )
-        NasTestLine(test)
-        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MButton(stringResource(R.string.action_cancel), onDismiss)
+    // Sized for a 1080p TV. The fields scroll when they do not fit, and the footer stays pinned below them.
+    MDialog(
+        onDismiss = onDismiss,
+        maxWidth = 680.dp,
+        modifier = Modifier.widthIn(min = 520.dp, max = 680.dp).heightIn(max = 540.dp),
+    ) {
+        Text(stringResource(R.string.nas_edit_title), style = Type.Headline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+                // Room inside the scroll area for the focus ring of the field at its edge.
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TvTextField(
+                value = host,
+                onValueChange = { host = it },
+                label = stringResource(R.string.nas_host),
+                placeholder = stringResource(R.string.nas_host_hint),
+                keyboardType = KeyboardType.Uri,
+                imeAction = ImeAction.Next,
+            )
+            TvTextField(
+                value = share,
+                onValueChange = { share = it },
+                label = stringResource(R.string.nas_share),
+                imeAction = ImeAction.Next,
+            )
+            TvTextField(
+                value = baseFolder,
+                onValueChange = { baseFolder = it },
+                label = stringResource(R.string.nas_base_folder),
+                placeholder = stringResource(R.string.nas_base_folder_hint),
+                imeAction = ImeAction.Next,
+            )
+            TvTextField(
+                value = username,
+                onValueChange = { username = it },
+                label = stringResource(R.string.nas_username),
+                imeAction = ImeAction.Next,
+            )
+            TvTextField(
+                value = password,
+                onValueChange = { password = it },
+                label = stringResource(R.string.nas_password),
+                isPassword = true,
+            )
+            NasTestLine(test)
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+        ) {
+            MButton(
+                text = stringResource(R.string.action_cancel),
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = ActionButtonMinHeight),
+                contentPadding = ActionButtonPadding,
+            )
             MButton(
                 text = stringResource(R.string.nas_test),
                 onClick = { onTest(current) },
                 enabled = test != NasTestState.Testing,
+                modifier = Modifier.defaultMinSize(minHeight = ActionButtonMinHeight),
+                contentPadding = ActionButtonPadding,
             )
             MButton(
                 text = stringResource(R.string.action_save),
                 style = ButtonStyle.PRIMARY,
                 onClick = { onSave(current) },
+                modifier = Modifier.defaultMinSize(minHeight = ActionButtonMinHeight),
+                contentPadding = ActionButtonPadding,
             )
         }
     }

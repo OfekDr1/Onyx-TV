@@ -167,6 +167,12 @@ fun FocusCard(
     )
 }
 
+/** The least height an action button takes, so its label is never squeezed inside a dialog footer. */
+val ActionButtonMinHeight = 44.dp
+
+/** The padding inside a dialog footer's action button. */
+val ActionButtonPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+
 enum class ButtonStyle { PRIMARY, SECONDARY, SUBTLE, DANGER }
 
 @Composable
@@ -177,6 +183,7 @@ fun MButton(
     icon: ImageVector? = null,
     style: ButtonStyle = ButtonStyle.SECONDARY,
     enabled: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 22.dp, vertical = 11.dp),
 ) {
     val container = when (style) {
         ButtonStyle.PRIMARY -> Palette.Accent
@@ -215,12 +222,12 @@ fun MButton(
         glow = ClickableSurfaceDefaults.glow(focusedGlow = FocusGlow),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 22.dp, vertical = 11.dp),
+            modifier = Modifier.padding(contentPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
-            Text(text, style = Type.Label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text, style = Type.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
         }
     }
 }
