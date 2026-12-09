@@ -3,6 +3,7 @@ package com.meridian.data.di
 import android.content.Context
 import androidx.room.Room
 import com.meridian.data.db.MIGRATION_1_2
+import com.meridian.data.db.MIGRATION_2_3
 import com.meridian.data.db.MeridianDatabase
 import com.meridian.data.recording.StreamRecordingEngine
 import com.meridian.data.remote.arr.ArrApi
@@ -126,7 +127,7 @@ object DataModule {
     @Singleton
     fun database(@ApplicationContext context: Context): MeridianDatabase =
         Room.databaseBuilder(context, MeridianDatabase::class.java, MeridianDatabase.NAME)
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .build()
 }
 

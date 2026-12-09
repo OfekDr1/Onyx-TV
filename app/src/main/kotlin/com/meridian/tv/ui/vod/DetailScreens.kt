@@ -69,6 +69,7 @@ import com.meridian.tv.ui.components.ProgressLine
 import com.meridian.tv.ui.components.TrailerOverlay
 import com.meridian.tv.ui.components.TrailerOverlayDialog
 import com.meridian.tv.ui.components.accentContent
+import com.meridian.tv.ui.components.collectionRow
 import com.meridian.tv.ui.components.creditRows
 import com.meridian.tv.ui.components.dimContent
 import com.meridian.tv.ui.components.focusEnterTarget
@@ -94,6 +95,7 @@ fun MovieDetailScreen(
     val trailer by viewModel.trailer.collectAsStateWithLifecycle()
     val cast by viewModel.cast.collectAsStateWithLifecycle()
     val similar by viewModel.similar.collectAsStateWithLifecycle()
+    val collection by viewModel.collection.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     LifecycleResumeEffect(Unit) {
@@ -200,6 +202,7 @@ fun MovieDetailScreen(
                             }
                         }
                         creditRows(cast, similar, onOpenPerson, onOpenSimilar)
+                        collectionRow(collection, onOpenSimilar)
                     }
                 }
                 state.loading -> LoadingBox()

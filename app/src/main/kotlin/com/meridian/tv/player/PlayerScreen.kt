@@ -558,7 +558,15 @@ fun PlayerScreen(
             exit = fadeOut() + slideOutHorizontally { it / 4 },
             modifier = Modifier.align(Alignment.CenterEnd),
         ) {
-            TrackPanel(ui, viewModel::selectAudioTrack, viewModel::selectTextTrack)
+            TrackPanel(
+                ui = ui,
+                nightMode = settings.nightMode,
+                onAudio = viewModel::selectAudioTrack,
+                onText = viewModel::selectTextTrack,
+                onNightMode = viewModel::setNightMode,
+                onNudge = viewModel::nudgeSubtitleOffset,
+                onResetOffset = viewModel::resetSubtitleOffset,
+            )
         }
 
         AnimatedVisibility(
@@ -1181,7 +1189,15 @@ private fun ChannelOverlay(
 }
 
 @Composable
-private fun TrackPanel(ui: PlayerUiState, onAudio: (String) -> Unit, onText: (String?) -> Unit) {
+private fun TrackPanel(
+    ui: PlayerUiState,
+    nightMode: Boolean,
+    onAudio: (String) -> Unit,
+    onText: (String?) -> Unit,
+    onNightMode: (Boolean) -> Unit,
+    onNudge: (Long) -> Unit,
+    onResetOffset: () -> Unit,
+) {
     val subtitlesOff = ui.textTracks.none { it.selected }
     // Focus opens on the audio track in use, or on "Off" when the stream has a single soundtrack.
     val focusKey = ui.audioTracks.firstOrNull { it.selected }?.key ?: ui.audioTracks.firstOrNull()?.key
@@ -1209,6 +1225,9 @@ private fun TrackPanel(ui: PlayerUiState, onAudio: (String) -> Unit, onText: (St
             items(ui.audioTracks, key = { "audio-${it.key}" }) { track ->
                 TrackRow(trackLabel(track), track.detail, track.selected, { onAudio(track.key) }, Modifier.initialFocus(enabled = track.key == focusKey, gate = focusGate))
             }
+            item(key = "night-mode") {
+                TrackRow(stringResource(R.string.player_night_mode), null, nightMode, { onNightMode(!nightMode) })
+            }
             item(key = "text-header") {
                 SectionLabel(stringResource(R.string.player_subtitles), Modifier.padding(start = 14.dp, top = 18.dp, bottom = 4.dp))
             }
@@ -1218,6 +1237,22 @@ private fun TrackPanel(ui: PlayerUiState, onAudio: (String) -> Unit, onText: (St
             items(ui.textTracks, key = { "text-${it.key}" }) { track ->
                 TrackRow(trackLabel(track), track.detail, track.selected, { onText(track.key) })
             }
+            item(key = "text-sync") {
+                SubtitleSyncRow(ui.subtitleOffsetMs, onNudge, onResetOffset)
+            }
+        }
+    }
+}
+
+/** Shifts the subtitles in steps; the centre button returns them to the timing in the file. */
+@Composable
+private fun SubtitleSyncRow(offsetMs: Long, onNudge: (Long) -> Unit, onReset: () -> Unit) {
+    Column(Modifier.padding(start = 14.dp, top = 12.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(stringResource(R.string.player_subtitle_sync, SubtitleSync.label(offsetMs)), style = Type.Body, color = Color.White)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MButton("-0.5s", { onNudge(-SubtitleSync.STEP_MS) })
+            MButton("0.0s", onReset)
+            MButton("+0.5s", { onNudge(SubtitleSync.STEP_MS) })
         }
     }
 }

@@ -50,6 +50,12 @@ class RecordingTitleFormatterTest {
     }
 
     @Test
+    fun aNewsChannelTitleKeepsItsNumber() {
+        assertEquals("חדשות 12", formatRecordingTitle("חדשות 12", null))
+        assertEquals("חדשות 12 - מהדורה", formatRecordingTitle("חדשות 12 - מהדורה", null))
+    }
+
+    @Test
     fun theLanguageFollowsTheTitleUnlessTheCallerChoosesOtherwise() {
         assertEquals("Show עונה 4 פרק 83", formatRecordingTitle("Show 4", description, isHebrew = true))
         assertEquals("הפיג'מות S4E83", formatRecordingTitle("הפיג'מות 4", description, isHebrew = false))

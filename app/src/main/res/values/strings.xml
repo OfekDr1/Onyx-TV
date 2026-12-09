@@ -334,6 +334,10 @@
     <string name="player_audio">Audio</string>
     <string name="player_subtitles">Subtitles</string>
     <string name="player_subtitles_off">Off</string>
+    <string name="player_night_mode">Night Mode (Dialogue Boost)</string>
+    <string name="player_subtitle_sync">Subtitle sync: %1$s</string>
+    <string name="collection_part_of">Part of Collection: %1$s</string>
+    <string name="in_library">In library</string>
     <string name="player_no_audio_tracks">No audio tracks to choose from</string>
     <string name="player_track_number">Track %1$d</string>
     <string name="player_add_favorite">Add to favorites</string>

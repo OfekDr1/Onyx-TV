@@ -4,6 +4,7 @@ import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.DiscoverPage
 import com.meridian.domain.model.DiscoverSource
+import com.meridian.domain.model.MovieCollection
 import com.meridian.domain.model.MyRequest
 import com.meridian.domain.model.Outcome
 import com.meridian.domain.model.PersonDetail
@@ -38,6 +39,9 @@ interface SeerrRepository {
     suspend fun search(query: String, page: Int): Outcome<DiscoverPage>
 
     suspend fun details(type: DiscoverMediaType, tmdbId: Int): Outcome<DiscoverItem>
+
+    /** The collection a movie belongs to, with its parts as Seerr lists them. Null when it belongs to none. */
+    suspend fun movieCollection(tmdbId: Int): Outcome<MovieCollection?>
 
     suspend fun recommendations(type: DiscoverMediaType, tmdbId: Int): Outcome<List<DiscoverItem>>
 

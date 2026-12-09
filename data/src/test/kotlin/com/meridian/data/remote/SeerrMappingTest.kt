@@ -1,6 +1,7 @@
 package com.meridian.data.remote
 
 import com.meridian.data.remote.arr.ArrUrls
+import com.meridian.data.remote.seerr.SeerrCollectionDto
 import com.meridian.data.remote.seerr.SeerrMapper
 import com.meridian.data.remote.seerr.SeerrMediaDto
 import com.meridian.data.remote.seerr.SeerrMediaRequestDto
@@ -18,6 +19,7 @@ import com.meridian.domain.model.SeerrRootFolder
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import org.junit.Test
 
@@ -330,5 +332,53 @@ class SeerrMappingTest {
         val mapped = SeerrMapper.myRequest(dto, DiscoverMediaType.MOVIE, 1, null, now)
 
         assertEquals(30L * 60_000L, mapped.remainingMillis)
+    }
+
+    @Test
+    fun movieDetailsNameTheirCollectionAsCollection() {
+        val movie = """
+            {"id":603,"mediaType":"movie","title":"The Matrix",
+             "collection":{"id":2344,"name":"The Matrix Collection","posterPath":"/c.jpg","backdropPath":"/cb.jpg"}}
+        """.trimIndent()
+
+        assertEquals(2344, SeerrMapper.collectionId(json.decodeFromString(SeerrMediaDto.serializer(), movie)))
+    }
+
+    @Test
+    fun belongsToCollectionIsOnlyTheFallbackForTheCollectionId() {
+        val fallback = json.decodeFromString(SeerrMediaDto.serializer(), """{"id":603,"belongs_to_collection":{"id":10,"name":"Saga"}}""")
+        val both = json.decodeFromString(SeerrMediaDto.serializer(), """{"id":603,"collection":{"id":2344},"belongs_to_collection":{"id":10}}""")
+        val none = json.decodeFromString(SeerrMediaDto.serializer(), """{"id":1,"mediaType":"movie","title":"Solo"}""")
+
+        assertEquals(10, SeerrMapper.collectionId(fallback))
+        assertEquals(2344, SeerrMapper.collectionId(both))
+        assertNull(SeerrMapper.collectionId(none))
+    }
+
+    @Test
+    fun collectionEndpointPartsLoadAsCollectionParts() {
+        val movie = json.decodeFromString(
+            SeerrMediaDto.serializer(),
+            """{"id":603,"mediaType":"movie","title":"The Matrix","collection":{"id":2344,"name":"The Matrix Collection"}}""",
+        )
+        val collectionId = assertNotNull(SeerrMapper.collectionId(movie))
+        val endpoint = json.decodeFromString(
+            SeerrCollectionDto.serializer(),
+            """
+                {"id":2344,"name":"The Matrix Collection","parts":[
+                  {"id":603,"title":"The Matrix","releaseDate":"1999-03-30","originalLanguage":"en","posterPath":"/p.jpg","voteAverage":8.5},
+                  {"id":604,"title":"The Matrix Reloaded","releaseDate":"2003-05-15","originalLanguage":"en"},
+                  {"id":605,"title":"  "}
+                ]}
+            """.trimIndent(),
+        )
+        val found = SeerrMapper.collection(endpoint, collectionId)
+
+        assertEquals(2344, found.id)
+        assertEquals("The Matrix Collection", found.name)
+        assertEquals(listOf(603, 604), found.parts.map { it.tmdbId })
+        assertEquals("https://image.tmdb.org/t/p/w500/p.jpg", found.parts[0].posterUrl)
+        assertEquals(8.5, found.parts[0].rating)
+        assertEquals("2003-05-15", found.parts[1].releaseDate)
     }
 }

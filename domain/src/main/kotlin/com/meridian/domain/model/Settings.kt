@@ -135,6 +135,8 @@ data class AppSettings(
     val bufferMode: BufferMode = BufferMode.FAST_ZAPPING,
     val vodPlayer: VodPlayer = VodPlayer.BUILT_IN,
     val showLiveClock: Boolean = false,
+    /** Night Mode (Dialogue Boost): lifts quiet speech in the player with a loudness enhancer. */
+    val nightMode: Boolean = false,
     /** A directory path or a document-tree URI. Null records to the app's own storage. */
     val recordingLocation: String? = null,
     val keys: KeyBindings = KeyBindings(),

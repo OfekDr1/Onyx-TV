@@ -39,6 +39,18 @@ data class SeerrMediaDto(
     @SerialName("relatedVideos") val relatedVideos: List<SeerrVideoDto>? = null,
     @SerialName("mediaInfo") val mediaInfo: SeerrMediaInfoDto? = null,
     @SerialName("credits") val credits: SeerrCreditsDto? = null,
+    /** The collection a movie belongs to: its id, name and artwork. Its `parts` come from the collection endpoint. */
+    @SerialName("collection") val collection: SeerrCollectionDto? = null,
+    /** TMDB's name for the same reference, read when [collection] gives no id. */
+    @SerialName("belongs_to_collection") val belongsToCollection: SeerrCollectionDto? = null,
+)
+
+/** A movie collection as Seerr returns it: `parts` is filled in by the collection endpoint, not by a movie's page. */
+@Serializable
+data class SeerrCollectionDto(
+    @SerialName("id") val id: Int? = null,
+    @SerialName("name") val name: String? = null,
+    @SerialName("parts") val parts: List<SeerrMediaDto> = emptyList(),
 )
 
 /** The cast list of a title's detail page. */

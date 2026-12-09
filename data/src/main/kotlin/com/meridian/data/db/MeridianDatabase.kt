@@ -15,7 +15,7 @@ import androidx.room.RoomDatabase
         ResumeItemEntity::class,
         SeriesRecordingRuleEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class MeridianDatabase : RoomDatabase() {

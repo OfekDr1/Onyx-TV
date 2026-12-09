@@ -84,6 +84,7 @@ import com.meridian.tv.ui.components.EmptyState
 import com.meridian.tv.ui.components.FocusCard
 import com.meridian.tv.ui.components.FocusGate
 import com.meridian.tv.ui.components.LoadingBox
+import com.meridian.tv.ui.components.collectionRow
 import com.meridian.tv.ui.components.creditRows
 import com.meridian.tv.ui.components.MButton
 import com.meridian.tv.ui.components.MChip
@@ -288,6 +289,9 @@ fun SeerrDetailScreen(
                         }
                         creditRows(item.cast, state.similar, onOpenPerson) { title ->
                             title.id.toIntOrNull()?.let { onOpenTitle(if (title.isMovie) DiscoverMediaType.MOVIE else DiscoverMediaType.TV, it) }
+                        }
+                        collectionRow(state.collection) { title ->
+                            title.id.toIntOrNull()?.let { onOpenTitle(DiscoverMediaType.MOVIE, it) }
                         }
                     }
                 }

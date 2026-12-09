@@ -115,4 +115,21 @@ class RecordingTitleParserTest {
         assertEquals("news show", RecordingTitleParser.showKey("News Show S01E02"))
         assertEquals("הפיג'מות", RecordingTitleParser.showKey("הפיג'מות עונה 5 פרק 1", "1. ..."))
     }
+
+    @Test
+    fun aChannelNumberAfterANewsOrChannelNameIsNotASeason() {
+        assertEquals(parsed("חדשות 11", 0, 0), RecordingTitleParser.parse("חדשות 11"))
+        assertEquals(parsed("חדשות 12", 0, 0), RecordingTitleParser.parse("חדשות 12"))
+        assertEquals(parsed("חדשות 13", 0, 0), RecordingTitleParser.parse("חדשות 13"))
+        assertEquals(parsed("חדשות 14", 0, 0), RecordingTitleParser.parse("חדשות 14"))
+        assertEquals(parsed("כאן 11", 0, 0), RecordingTitleParser.parse("כאן 11"))
+        assertEquals(parsed("ערוץ 14", 0, 0), RecordingTitleParser.parse("ערוץ 14"))
+        assertEquals(parsed("News 12", 0, 0), RecordingTitleParser.parse("News 12"))
+        assertEquals(parsed("חדשות 12", 0, 0, "מהדורה"), RecordingTitleParser.parse("חדשות 12 - מהדורה"))
+    }
+
+    @Test
+    fun anExplicitSeasonStillCountsAfterAChannelNumber() {
+        assertEquals(parsed("חדשות 12", 2, 0), RecordingTitleParser.parse("חדשות 12 עונה 2"))
+    }
 }

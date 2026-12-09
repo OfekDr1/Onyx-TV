@@ -165,12 +165,19 @@ data class VodItemEntity(
     val played: Boolean,
     val resumePositionMs: Long,
     val unplayedCount: Int?,
+    /** The TMDB id Jellyfin holds for the title. Null until a sync supplies it. */
+    val tmdbId: Int? = null,
+    /** The IMDb id Jellyfin holds for the title. Null until a sync supplies it. */
+    val imdbId: String? = null,
     val syncStamp: Long,
 ) {
     companion object {
         const val GENRE_SEPARATOR = "\u001F"
     }
 }
+
+/** The provider ids a cached title already holds, read before a sync page replaces its row. */
+data class VodProviderIds(val id: String, val tmdbId: Int?, val imdbId: String?)
 
 /** Last known "continue watching" list, so the shelf renders before the server answers. */
 @Entity(tableName = "resume_items")

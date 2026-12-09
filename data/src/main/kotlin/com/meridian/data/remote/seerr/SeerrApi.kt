@@ -95,6 +95,12 @@ interface SeerrApi {
     @GET("api/v1/movie/{tmdbId}")
     suspend fun movie(@Path("tmdbId") tmdbId: Int, @Query("language") language: String): SeerrMediaDto
 
+    @GET("api/v1/collection/{collectionId}")
+    suspend fun collection(
+        @Path("collectionId") collectionId: Int,
+        @Query("language") language: String,
+    ): SeerrCollectionDto
+
     @GET("api/v1/tv/{tmdbId}")
     suspend fun tv(@Path("tmdbId") tmdbId: Int, @Query("language") language: String): SeerrMediaDto
 

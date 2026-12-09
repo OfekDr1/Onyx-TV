@@ -311,6 +311,9 @@ interface VodDao {
     @Query("SELECT COUNT(*) FROM vod_items")
     suspend fun count(): Int
 
+    @Query("SELECT id, tmdbId, imdbId FROM vod_items WHERE id IN (:ids)")
+    suspend fun providerIds(ids: List<String>): List<VodProviderIds>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(items: List<VodItemEntity>)
 

@@ -21,6 +21,8 @@ data class SimilarItem(
     val rating: Double?,
     val isMovie: Boolean,
     val fromSeerr: Boolean = false,
+    /** Whether the Jellyfin library already holds this title. Shown as a badge on collection shelves. */
+    val inLibrary: Boolean = false,
 )
 
 /** The Discover title as a card in a similar-titles row. */

@@ -97,6 +97,8 @@ class JellyfinMapper(serverUrl: String) {
             played = dto.userData?.played ?: false,
             resumePositionMs = ticksToMs(dto.userData?.playbackPositionTicks ?: 0),
             unplayedCount = dto.userData?.unplayedItemCount,
+            tmdbId = dto.providerIds?.get("Tmdb")?.toIntOrNull(),
+            imdbId = dto.providerIds?.get("Imdb")?.takeIf { it.isNotBlank() },
             syncStamp = syncStamp,
         )
     }
@@ -120,6 +122,7 @@ class JellyfinMapper(serverUrl: String) {
             played = entity.played,
             resumePositionMs = entity.resumePositionMs,
             unplayedCount = entity.unplayedCount,
+            tmdbId = entity.tmdbId,
         )
     }
 

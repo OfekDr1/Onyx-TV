@@ -18,6 +18,7 @@ import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.DiscoverPage
 import com.meridian.domain.model.DiscoverSource
+import com.meridian.domain.model.MovieCollection
 import com.meridian.domain.model.MyRequest
 import com.meridian.domain.model.Outcome
 import com.meridian.domain.model.PersonDetail
@@ -187,6 +188,11 @@ class SeerrRepositoryImpl @Inject constructor(
         val available = DiscoverRules.isAvailable(mediaStatus, jellyfinId, arrHasFiles = false) ||
             arr.hasFiles(settings, type == DiscoverMediaType.MOVIE, tmdbId)
         return jellyfinId to available
+    }
+
+    override suspend fun movieCollection(tmdbId: Int): Outcome<MovieCollection?> = call {
+        val collectionId = SeerrMapper.collectionId(movie(tmdbId, seerrLanguage())) ?: return@call null
+        SeerrMapper.collection(collection(collectionId, seerrLanguage()), collectionId)
     }
 
     override suspend fun recommendations(type: DiscoverMediaType, tmdbId: Int): Outcome<List<DiscoverItem>> = call {

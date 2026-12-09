@@ -29,6 +29,12 @@ interface JellyfinRepository {
     /** Mirrors all movies and series into the local cache. Returns the item count. */
     suspend fun syncLibrary(onProgress: (Float?) -> Unit): Outcome<Int>
 
+    /**
+     * Upserts only the movies and series the server saved since [sinceMs], keeping every other cached entry. Titles
+     * removed on the server are only noticed by a full [syncLibrary]. Returns the number of items updated.
+     */
+    suspend fun syncLibraryChanges(sinceMs: Long, onProgress: (Float?) -> Unit): Outcome<Int>
+
     fun observeLibrary(type: MediaType): Flow<List<MediaItem>>
 
     /** Newest first by the server's `DateCreated`. */
@@ -85,6 +91,9 @@ interface JellyfinRepository {
 
     /** Titles the server considers similar to an item. */
     suspend fun getSimilar(itemId: String): Outcome<List<SimilarItem>>
+
+    /** The TMDB id the server holds for one item, from its single-item record. Null when it has none. */
+    suspend fun resolveTmdbId(itemId: String): Outcome<Int?>
 
     /**
      * The Jellyfin item for a movie or show with this TMDB id, or null when the library does not hold it

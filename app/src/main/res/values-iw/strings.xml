@@ -338,6 +338,10 @@
     <string name="player_audio">שמע</string>
     <string name="player_subtitles">כתוביות</string>
     <string name="player_subtitles_off">כבוי</string>
+    <string name="player_night_mode">מצב לילה (הגברת דיבור)</string>
+    <string name="player_subtitle_sync">סנכרון כתוביות: %1$s</string>
+    <string name="collection_part_of">חלק מאוסף: %1$s</string>
+    <string name="in_library">בספרייה</string>
     <string name="player_no_audio_tracks">אין רצועות שמע לבחירה</string>
     <string name="player_track_number">רצועה %1$d</string>
     <string name="player_add_favorite">הוספה למועדפים</string>

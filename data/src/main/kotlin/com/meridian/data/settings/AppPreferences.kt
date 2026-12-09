@@ -100,6 +100,7 @@ class AppPreferences @Inject constructor(
             bufferMode = enumOrNull<BufferMode>(prefs[BUFFER_MODE]) ?: BufferMode.FAST_ZAPPING,
             vodPlayer = enumOrNull<VodPlayer>(prefs[VOD_PLAYER]) ?: VodPlayer.BUILT_IN,
             showLiveClock = prefs[SHOW_CLOCK] ?: false,
+            nightMode = prefs[NIGHT_MODE] ?: false,
             recordingLocation = prefs[RECORDING_LOCATION]?.takeIf { it.isNotBlank() },
             keys = KeyBindings(keys),
         )
@@ -114,6 +115,7 @@ class AppPreferences @Inject constructor(
         prefs[BUFFER_MODE] = value.bufferMode.name
         prefs[VOD_PLAYER] = value.vodPlayer.name
         prefs[SHOW_CLOCK] = value.showLiveClock
+        prefs[NIGHT_MODE] = value.nightMode
         val location = value.recordingLocation?.trim()
         if (location.isNullOrEmpty()) prefs.remove(RECORDING_LOCATION) else prefs[RECORDING_LOCATION] = location
         val customized = value.keys.customized
@@ -229,6 +231,7 @@ class AppPreferences @Inject constructor(
         val BUFFER_MODE = stringPreferencesKey("buffer_mode")
         val VOD_PLAYER = stringPreferencesKey("vod_player")
         val SHOW_CLOCK = booleanPreferencesKey("show_live_clock")
+        val NIGHT_MODE = booleanPreferencesKey("night_mode")
         val RECORDING_LOCATION = stringPreferencesKey("recording_location")
         const val KEY_PREFIX = "key_"
         const val LAST_CHANNEL_PREFIX = "last_channel_"

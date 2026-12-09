@@ -157,6 +157,11 @@ class GetCastUseCase @Inject constructor(private val jellyfin: JellyfinRepositor
     suspend operator fun invoke(itemId: String): Outcome<List<CastMember>> = jellyfin.getCast(itemId)
 }
 
+/** The TMDB id of a title, for when its cached copy has none. Seerr's collection and recommendations need it. */
+class ResolveTmdbIdUseCase @Inject constructor(private val jellyfin: JellyfinRepository) {
+    suspend operator fun invoke(itemId: String): Outcome<Int?> = jellyfin.resolveTmdbId(itemId)
+}
+
 /**
  * Titles similar to a Jellyfin movie or show. Seerr's recommendations for its TMDB id come first, and they open
  * in Seerr. Jellyfin's own similar titles fill in when there is no TMDB id, or Seerr has none or cannot be reached.

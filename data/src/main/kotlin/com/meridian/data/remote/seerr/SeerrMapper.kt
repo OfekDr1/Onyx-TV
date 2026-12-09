@@ -3,10 +3,12 @@ package com.meridian.data.remote.seerr
 import com.meridian.domain.logic.DiscoverRules
 import com.meridian.domain.model.ActiveDownload
 import com.meridian.domain.model.CastMember
+import com.meridian.domain.model.CollectionPart
 import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.DiscoverPage
 import com.meridian.domain.model.DownloadStatus
+import com.meridian.domain.model.MovieCollection
 import com.meridian.domain.model.MyRequest
 import com.meridian.domain.model.PersonDetail
 import com.meridian.domain.model.SeerrQualityProfile
@@ -235,4 +237,28 @@ object SeerrMapper {
             .recoverCatching { LocalDateTime.parse(text).toInstant(ZoneOffset.UTC).toEpochMilli() }
             .getOrNull()
     }
+
+    /** A collection's part as a card. A part without a TMDB id or a title cannot be opened, so it is dropped. */
+    fun collectionPart(dto: SeerrMediaDto): CollectionPart? {
+        val id = dto.id ?: return null
+        val title = dto.title?.takeIf { it.isNotBlank() } ?: return null
+        return CollectionPart(
+            tmdbId = id,
+            title = title,
+            releaseDate = dto.releaseDate?.takeIf { it.isNotBlank() },
+            originalLanguage = dto.originalLanguage,
+            posterUrl = dto.posterPath?.let { POSTER_BASE + it },
+            rating = dto.voteAverage?.toDouble(),
+        )
+    }
+
+    /** The id of the collection a movie's page names, or null when the movie belongs to none. */
+    fun collectionId(movie: SeerrMediaDto): Int? = movie.collection?.id ?: movie.belongsToCollection?.id
+
+    /** A collection as the collection endpoint gives it. Parts that cannot be opened are left out. */
+    fun collection(dto: SeerrCollectionDto, fallbackId: Int): MovieCollection = MovieCollection(
+        id = dto.id ?: fallbackId,
+        name = dto.name.orEmpty(),
+        parts = dto.parts.mapNotNull { collectionPart(it) },
+    )
 }

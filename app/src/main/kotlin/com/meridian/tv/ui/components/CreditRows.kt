@@ -28,10 +28,22 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.meridian.domain.model.CastMember
+import com.meridian.domain.model.MovieCollection
 import com.meridian.domain.model.SimilarItem
+import com.meridian.domain.model.asSimilar
 import com.meridian.tv.R
 import com.meridian.tv.ui.theme.Palette
 import com.meridian.tv.ui.theme.Type
+
+/** The other films of the collection a movie belongs to, in release order, under "Part of Collection". */
+fun LazyListScope.collectionRow(collection: MovieCollection?, onOpen: (SimilarItem) -> Unit) {
+    if (collection == null || collection.parts.isEmpty()) return
+    item {
+        CreditSection(stringResource(R.string.collection_part_of, collection.name)) {
+            SimilarRow(collection.parts.map { it.asSimilar() }, onOpen)
+        }
+    }
+}
 
 /** The cast and similar-title rows of a detail page, each shown only when it has something to show. */
 fun LazyListScope.creditRows(
@@ -142,5 +154,6 @@ private fun SimilarCard(title: SimilarItem, onClick: () -> Unit, modifier: Modif
         }
         Text(title.title, style = Type.Label, maxLines = 1, overflow = TextOverflow.Ellipsis)
         title.year?.let { Text(it, style = Type.Caption, color = dimContent(), maxLines = 1) }
+        if (title.inLibrary) Badge(stringResource(R.string.in_library), Palette.SurfaceBright)
     }
 }

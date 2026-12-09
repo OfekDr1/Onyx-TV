@@ -1,6 +1,7 @@
 package com.meridian.domain.logic
 
 import com.meridian.domain.model.DiscoverItem
+import com.meridian.domain.model.CollectionPart
 import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.MediaRequestStatus
 import com.meridian.domain.model.RequestProgress
@@ -147,6 +148,15 @@ object DiscoverRules {
     /** True for a title originally made in Hebrew, which Discover leaves out. Its translated metadata still shows in Hebrew. */
     fun isHebrewOriginal(originalLanguage: String?): Boolean =
         originalLanguage.equals("he", ignoreCase = true) || originalLanguage.equals("iw", ignoreCase = true)
+
+    /**
+     * The parts a collection shelf shows, in release order: Hebrew originals are left out, as Discover leaves them out.
+     * Parts without a release date come last.
+     */
+    fun collectionParts(parts: List<CollectionPart>): List<CollectionPart> {
+        val byRelease = compareBy<CollectionPart, String?>(nullsLast()) { it.releaseDate?.takeIf(String::isNotBlank) }
+        return parts.filterNot { isHebrewOriginal(it.originalLanguage) }.sortedWith(byRelease.thenBy { it.title })
+    }
 
     /**
      * Merges per-title recommendation lists into one shelf. Lists are taken round-robin so one

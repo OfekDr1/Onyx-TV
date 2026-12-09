@@ -40,6 +40,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+/** How a library sync pulls data: only what changed since the last one, or the whole library. */
+enum class LibraryMode { FULL, CHANGES }
+
 /** How old each kind of data may be before a non-forced sync refreshes it. */
 object SyncPolicy {
     const val CHANNELS_MAX_AGE_MS = 12L * 60L * 60L * 1000L
@@ -48,6 +51,9 @@ object SyncPolicy {
 
     fun isStale(lastSyncMs: Long, nowMs: Long, maxAgeMs: Long): Boolean =
         lastSyncMs <= 0L || nowMs - lastSyncMs >= maxAgeMs || lastSyncMs > nowMs
+
+    /** A library that was synced before only needs what changed since; a first sync downloads all of it. */
+    fun libraryMode(lastSyncMs: Long): LibraryMode = if (lastSyncMs > 0L) LibraryMode.CHANGES else LibraryMode.FULL
 }
 
 @Singleton
@@ -93,11 +99,7 @@ class SyncCoordinator @Inject constructor(
         scope.launch {
             syncIptv(sources.getActiveSource()?.id, setOf(SyncTarget.CHANNELS, SyncTarget.EPG), force = true)
         }
-        scope.launch {
-            // Asking the server to rescan is best effort: it needs admin rights, and the sync below runs either way.
-            if (jellyfin.currentSession() != null) jellyfin.requestLibraryScan()
-            syncLibrary(force = true)
-        }
+        scope.launch { launchLibrarySync() }
     }
 
     override fun scheduleBackgroundSync() {
@@ -157,16 +159,42 @@ class SyncCoordinator @Inject constructor(
         }
     }
 
+    /** On launch only what changed is pulled, once a library has been synced before. A first sync also asks for a rescan. */
+    private suspend fun launchLibrarySync() = libraryLock.withLock {
+        if (jellyfin.currentSession() == null) return@withLock
+        val since = preferences.librarySyncedAt()
+        if (SyncPolicy.libraryMode(since) == LibraryMode.CHANGES) {
+            runLibrary { onProgress -> jellyfin.syncLibraryChanges(since, onProgress) }
+        } else {
+            // Asking the server to rescan is best effort: it needs admin rights, and the download below runs either way.
+            jellyfin.requestLibraryScan()
+            runLibrary { onProgress -> jellyfin.syncLibrary(onProgress) }
+        }
+    }
+
     private suspend fun syncLibrary(force: Boolean) = libraryLock.withLock {
         if (jellyfin.currentSession() == null) return@withLock
         val now = clock.now()
-        if (!force && !SyncPolicy.isStale(preferences.librarySyncedAt(), now, SyncPolicy.LIBRARY_MAX_AGE_MS)) {
+        val since = preferences.librarySyncedAt()
+        if (!force && !SyncPolicy.isStale(since, now, SyncPolicy.LIBRARY_MAX_AGE_MS)) {
             jellyfin.refreshContinueWatching()
             return@withLock
         }
+        when {
+            // An explicit sync downloads the whole library again, after asking the server to rescan.
+            force -> {
+                jellyfin.requestLibraryScan()
+                runLibrary { onProgress -> jellyfin.syncLibrary(onProgress) }
+            }
+            SyncPolicy.libraryMode(since) == LibraryMode.CHANGES ->
+                runLibrary { onProgress -> jellyfin.syncLibraryChanges(since, onProgress) }
+            else -> runLibrary { onProgress -> jellyfin.syncLibrary(onProgress) }
+        }
+    }
+
+    private suspend fun runLibrary(download: suspend ((Float?) -> Unit) -> Outcome<Int>) {
         set(SyncTarget.LIBRARY, SyncState.Running())
-        val result = jellyfin.syncLibrary { progress -> set(SyncTarget.LIBRARY, SyncState.Running(progress)) }
-        set(SyncTarget.LIBRARY, result.toState())
+        set(SyncTarget.LIBRARY, download { progress -> set(SyncTarget.LIBRARY, SyncState.Running(progress)) }.toState())
     }
 
     private fun set(target: SyncTarget, state: SyncState) {

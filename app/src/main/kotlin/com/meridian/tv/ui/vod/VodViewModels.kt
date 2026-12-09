@@ -6,8 +6,10 @@ import androidx.lifecycle.viewModelScope
 import com.meridian.domain.model.AppError
 import com.meridian.domain.model.CastMember
 import com.meridian.domain.model.MediaItem
+import com.meridian.domain.model.MovieCollection
 import com.meridian.domain.model.SimilarItem
 import com.meridian.domain.usecase.GetCastUseCase
+import com.meridian.domain.usecase.GetMovieCollectionUseCase
 import com.meridian.domain.usecase.GetSimilarUseCase
 import com.meridian.domain.model.MediaType
 import com.meridian.domain.model.Outcome
@@ -30,16 +32,21 @@ import com.meridian.domain.usecase.ObserveSyncStatusUseCase
 import com.meridian.domain.usecase.ObserveVodOverviewUseCase
 import com.meridian.domain.usecase.RefreshContinueWatchingUseCase
 import com.meridian.domain.usecase.ResolveExternalVodUseCase
+import com.meridian.domain.usecase.ResolveTmdbIdUseCase
 import com.meridian.tv.ui.Routes
+import com.meridian.tv.ui.util.isolated
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -122,10 +129,20 @@ class MovieDetailViewModel @Inject constructor(
     getTrailer: GetVodTrailerUseCase,
     getCast: GetCastUseCase,
     getSimilar: GetSimilarUseCase,
+    getCollection: GetMovieCollectionUseCase,
+    private val resolveTmdbId: ResolveTmdbIdUseCase,
 ) : ViewModel() {
     private val itemId = Routes.itemId(savedStateHandle[Routes.ARG_ID])
     private val _state = MutableStateFlow(MovieUiState())
     val state: StateFlow<MovieUiState> = _state.asStateFlow()
+
+    /** The collection the movie belongs to, once the title's TMDB id is known. A failed lookup leaves the shelf empty. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val collection: StateFlow<MovieCollection?> = _state
+        .map { it.item?.tmdbId }
+        .distinctUntilChanged()
+        .mapLatest { tmdbId -> tmdbId?.let { id -> isolated { getCollection(id).getOrNull() } } }
+        .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
     /** The local or web trailer for the title, when the server has one. */
     val trailer: StateFlow<VodTrailer?> = flow { emit(getTrailer(itemId).getOrNull()) }
@@ -134,7 +151,8 @@ class MovieDetailViewModel @Inject constructor(
     val cast: StateFlow<List<CastMember>> = flow { emit(getCast(itemId).getOrNull().orEmpty()) }
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    val similar: StateFlow<List<SimilarItem>> = flow { emit(getSimilar(itemId).getOrNull().orEmpty()) }
+    /** Loads on its own: a failure here leaves the collection and the other shelves as they are. */
+    val similar: StateFlow<List<SimilarItem>> = flow { emit(isolated { getSimilar(itemId).getOrNull() }.orEmpty()) }
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     /** The movie as a plain URL for another video app. */
@@ -144,10 +162,17 @@ class MovieDetailViewModel @Inject constructor(
     fun refresh() {
         viewModelScope.launch {
             when (val result = getMediaItem(itemId)) {
-                is Outcome.Ok -> _state.value = MovieUiState(loading = false, item = result.value)
+                is Outcome.Ok -> _state.value = MovieUiState(loading = false, item = withTmdbId(result.value))
                 is Outcome.Err -> _state.update { it.copy(loading = false, error = result.error.takeIf { _ -> it.item == null }) }
             }
         }
+    }
+
+    /** A cached movie can lack its TMDB id. The single item is asked for it, so Seerr can be queried for the movie. */
+    private suspend fun withTmdbId(item: MediaItem): MediaItem {
+        if (item.tmdbId != null || item.type != MediaType.MOVIE) return item
+        val tmdbId = isolated { resolveTmdbId(item.id).getOrNull() } ?: return item
+        return item.copy(tmdbId = tmdbId)
     }
 
     /** Flips the watched mark at once, and puts it back if the server refuses the change. */

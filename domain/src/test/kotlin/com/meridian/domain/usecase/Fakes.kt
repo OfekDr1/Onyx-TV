@@ -28,6 +28,7 @@ import com.meridian.domain.model.IptvSource
 import com.meridian.domain.model.JellyfinSession
 import com.meridian.domain.model.MediaItem
 import com.meridian.domain.model.MediaType
+import com.meridian.domain.model.MovieCollection
 import com.meridian.domain.model.NowNext
 import com.meridian.domain.model.Outcome
 import com.meridian.domain.model.PlaybackProgress
@@ -384,6 +385,7 @@ class FakeSourceRepository(private val active: IptvSource?) : SourceRepository {
 }
 
 class FakeJellyfinRepository(private val library: List<MediaItem> = emptyList()) : JellyfinRepository {
+    var ownedTmdbIds: Set<Int> = emptySet()
     var searchFails = false
     var detail: MediaItem? = null
     var similarTitles: List<SimilarItem> = emptyList()
@@ -402,6 +404,8 @@ class FakeJellyfinRepository(private val library: List<MediaItem> = emptyList())
     override suspend fun disconnect() = unused()
 
     override suspend fun syncLibrary(onProgress: (Float?) -> Unit): Outcome<Int> = unused()
+
+    override suspend fun syncLibraryChanges(sinceMs: Long, onProgress: (Float?) -> Unit): Outcome<Int> = unused()
 
     override fun observeLibrary(type: MediaType): Flow<List<MediaItem>> = unused()
 
@@ -441,7 +445,10 @@ class FakeJellyfinRepository(private val library: List<MediaItem> = emptyList())
 
     override suspend fun getSimilar(itemId: String): Outcome<List<SimilarItem>> = Outcome.Ok(similarTitles)
 
-    override suspend fun libraryIdForTmdb(type: DiscoverMediaType, tmdbId: Int): String? = null
+    override suspend fun resolveTmdbId(itemId: String): Outcome<Int?> = unused()
+
+    override suspend fun libraryIdForTmdb(type: DiscoverMediaType, tmdbId: Int): String? =
+        if (tmdbId in ownedTmdbIds) "owned-$tmdbId" else null
 
     override suspend fun requestLibraryScan(): Outcome<Unit> = unused()
 
@@ -463,6 +470,9 @@ class FakeJellyfinRepository(private val library: List<MediaItem> = emptyList())
 
 class FakeSeerrRepository : SeerrRepository {
     var recommendedTitles: Outcome<List<DiscoverItem>> = Outcome.Err(AppError.NotConfigured)
+    var collection: Outcome<MovieCollection?> = Outcome.Ok(null)
+
+    override suspend fun movieCollection(tmdbId: Int): Outcome<MovieCollection?> = collection
     var foundPersonId: Outcome<Int?> = Outcome.Ok(null)
     var personResult: Outcome<PersonDetail> = Outcome.Err(AppError.NotFound)
     val personRequests = mutableListOf<Int>()

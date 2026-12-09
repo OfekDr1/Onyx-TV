@@ -18,14 +18,17 @@ import com.meridian.domain.model.RequestProgress
 import com.meridian.domain.model.SeerrGenre
 import com.meridian.domain.model.SeerrRequestOptions
 import com.meridian.domain.model.SeerrServer
+import com.meridian.domain.model.MovieCollection
 import com.meridian.domain.model.SimilarItem
 import com.meridian.domain.model.errorOrNull
 import com.meridian.domain.model.getOrNull
 import com.meridian.domain.usecase.DiscoverCatalogUseCase
+import com.meridian.domain.usecase.GetMovieCollectionUseCase
 import com.meridian.domain.usecase.GetPersonUseCase
 import com.meridian.domain.usecase.ObserveSeerrSettingsUseCase
 import com.meridian.domain.usecase.RecommendedForYouUseCase
 import com.meridian.tv.ui.Routes
+import com.meridian.tv.ui.util.isolated
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -346,6 +349,8 @@ data class SeerrDetailUiState(
     val cancelling: Boolean = false,
     /** Titles similar to this one, as Seerr recommends them. */
     val similar: List<SimilarItem> = emptyList(),
+    /** The movie collection this title belongs to, with its parts in release order. */
+    val collection: MovieCollection? = null,
     val syncingLibrary: Boolean = false,
     val librarySyncStarted: Boolean = false,
     val librarySyncError: AppError? = null,
@@ -355,6 +360,7 @@ data class SeerrDetailUiState(
 class SeerrDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val catalog: DiscoverCatalogUseCase,
+    private val getCollection: GetMovieCollectionUseCase,
 ) : ViewModel() {
     private val type = DiscoverMediaType.fromWire(savedStateHandle[ARG_MEDIA_TYPE]) ?: DiscoverMediaType.MOVIE
     private val tmdbId: Int = savedStateHandle.get<String>(ARG_TMDB_ID)?.toIntOrNull() ?: 0
@@ -377,9 +383,16 @@ class SeerrDetailViewModel @Inject constructor(
                 is Outcome.Err -> _state.update { it.copy(loading = false, error = result.error) }
             }
         }
+        // Similar titles and the collection load side by side, and each writes only its own field of the state.
         viewModelScope.launch {
-            val similar = catalog.similar(type, tmdbId).getOrNull().orEmpty()
+            val similar = isolated { catalog.similar(type, tmdbId).getOrNull() }.orEmpty()
             _state.update { it.copy(similar = similar) }
+        }
+        viewModelScope.launch {
+            if (type == DiscoverMediaType.MOVIE) {
+                val collection = isolated { getCollection(tmdbId).getOrNull() }
+                _state.update { it.copy(collection = collection) }
+            }
         }
     }
 

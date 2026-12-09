@@ -44,6 +44,9 @@ object RecordingTitleParser {
 
     private val episodeNameSplit = Regex("""^(.*\S)\s[-–]\s(\S.*)$""")
     private val standaloneSeason = Regex("""\s0?(30|[12]\d|[1-9])$""")
+
+    /** News and channel names. A number after one of them is a channel number, such as "חדשות 12", not a season. */
+    private val channelNames = Regex("""(?:^|\s)(?:חדשות|כאן|ערוץ|news|channel|kan)$""", RegexOption.IGNORE_CASE)
     private val leadingEpisode = Regex("""^\s*(\d{1,3})\.\s+""")
     private val bareNumber = Regex("""\d{1,3}""")
     private val trailingSeparators = Regex("""[\s\-–—:|,•·]+$""")
@@ -80,8 +83,11 @@ object RecordingTitleParser {
         }
         if (season == 0) {
             standaloneSeason.find(text)?.let { match ->
-                season = match.groupValues[1].toInt()
-                text = text.substring(0, match.range.first)
+                val before = text.substring(0, match.range.first)
+                if (!channelNames.containsMatchIn(before)) {
+                    season = match.groupValues[1].toInt()
+                    text = before
+                }
             }
         }
         val show = clean(text.replace(trailingSeparators, ""))

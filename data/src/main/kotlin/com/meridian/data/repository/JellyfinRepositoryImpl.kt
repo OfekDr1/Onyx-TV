@@ -8,6 +8,8 @@ import com.meridian.data.common.httpError
 import com.meridian.data.common.likeContains
 import com.meridian.data.common.outcomeOf
 import com.meridian.data.db.MeridianDatabase
+import com.meridian.data.db.VodItemEntity
+import com.meridian.data.db.VodProviderIds
 import com.meridian.data.remote.jellyfin.AuthenticateRequest
 import com.meridian.data.remote.jellyfin.ClientIdentity
 import com.meridian.data.remote.jellyfin.CodecSupport
@@ -47,6 +49,7 @@ import com.meridian.domain.repository.JellyfinRepository
 import com.meridian.domain.util.AppDispatchers
 import com.meridian.domain.util.WallClock
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -141,22 +144,8 @@ class JellyfinRepositoryImpl @Inject constructor(
             val stamp = clock.now()
             onProgress(null)
 
-            val types = listOf("Movie", "Series")
-            val totals = types.associateWith { api.items(libraryQuery(session.userId, it, 0, 0)).totalRecordCount }
-            val expected = totals.values.sum()
-            var loaded = 0
-            for (type in types) {
-                var start = 0
-                while (start < (totals[type] ?: 0)) {
-                    val page = api.items(libraryQuery(session.userId, type, start, PAGE_SIZE))
-                    if (page.items.isEmpty()) break
-                    val rows = page.items.mapNotNull { mapper.toEntity(it, stamp) }
-                    if (rows.isNotEmpty()) vodDao.insertAll(rows)
-                    start += page.items.size
-                    loaded += page.items.size
-                    if (expected > 0) onProgress((loaded.toFloat() / expected).coerceIn(0f, 1f))
-                }
-            }
+            val queries = listOf("Movie", "Series").map { libraryQuery(session.userId, it, since = null) }
+            val loaded = loadLibrary(api, mapper, stamp, queries, onProgress)
             vodDao.deleteStale(stamp)
             preferences.setLibrarySyncedAt(stamp)
             refreshContinueWatching()
@@ -164,20 +153,51 @@ class JellyfinRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun libraryQuery(userId: String, type: String, start: Int, limit: Int) = mapOf(
-        "userId" to userId,
-        "recursive" to "true",
-        "includeItemTypes" to type,
-        "fields" to LIBRARY_FIELDS,
-        "sortBy" to "SortName",
-        "sortOrder" to "Ascending",
-        "startIndex" to start.toString(),
-        "limit" to limit.toString(),
-        "enableImageTypes" to IMAGE_TYPES,
-        "imageTypeLimit" to "1",
-        "enableUserData" to "true",
-        "enableTotalRecordCount" to "true",
-    )
+    override suspend fun syncLibraryChanges(sinceMs: Long, onProgress: (Float?) -> Unit): Outcome<Int> =
+        withContext(dispatchers.io) {
+            outcomeOf {
+                val session = requireSession()
+                val api = api(session)
+                val mapper = JellyfinMapper(session.serverUrl)
+                val stamp = clock.now()
+                onProgress(null)
+
+                val query = libraryQuery(session.userId, "Movie,Series", since = changesSinceParam(sinceMs))
+                val loaded = loadLibrary(api, mapper, stamp, listOf(query), onProgress)
+                // No stale rows are deleted here: an unchanged title is absent from this result, not removed.
+                preferences.setLibrarySyncedAt(stamp)
+                refreshContinueWatching()
+                loaded
+            }
+        }
+
+    /** Pages through every query and upserts each item. Returns how many items were loaded. */
+    private suspend fun loadLibrary(
+        api: JellyfinApi,
+        mapper: JellyfinMapper,
+        stamp: Long,
+        queries: List<Map<String, String>>,
+        onProgress: (Float?) -> Unit,
+    ): Int {
+        val totals = queries.map { api.items(it + paging(0, 0)).totalRecordCount }
+        val expected = totals.sum()
+        var loaded = 0
+        for ((index, query) in queries.withIndex()) {
+            var start = 0
+            while (start < totals[index]) {
+                val page = api.items(query + paging(start, PAGE_SIZE))
+                if (page.items.isEmpty()) break
+                val rows = page.items.mapNotNull { mapper.toEntity(it, stamp) }
+                if (rows.isNotEmpty()) vodDao.insertAll(rows.keepingProviderIds(vodDao.providerIds(rows.map { it.id })))
+                start += page.items.size
+                loaded += page.items.size
+                if (expected > 0) onProgress((loaded.toFloat() / expected).coerceIn(0f, 1f))
+            }
+        }
+        return loaded
+    }
+
+    private fun paging(start: Int, limit: Int) = mapOf("startIndex" to start.toString(), "limit" to limit.toString())
 
     override fun observeLibrary(type: MediaType): Flow<List<MediaItem>> =
         combine(preferences.jellyfinSession, vodDao.observeByType(type.name)) { session, rows ->
@@ -300,7 +320,7 @@ class JellyfinRepositoryImpl @Inject constructor(
             mapOf(
                 "userId" to session.userId,
                 "ids" to itemId,
-                "fields" to "$LIBRARY_FIELDS,ProviderIds",
+                "fields" to LIBRARY_FIELDS,
                 "enableImageTypes" to IMAGE_TYPES,
                 "imageTypeLimit" to "1",
                 "enableUserData" to "true",
@@ -500,6 +520,14 @@ class JellyfinRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun resolveTmdbId(itemId: String): Outcome<Int?> = withContext(dispatchers.io) {
+        outcomeOf {
+            val session = requireSession()
+            api(session).userItem(session.userId, itemId, mapOf("fields" to "ProviderIds"))
+                .providerIds?.get("Tmdb")?.toIntOrNull()
+        }
+    }
+
     override suspend fun getCast(itemId: String): Outcome<List<CastMember>> = withContext(dispatchers.io) {
         outcomeOf {
             val session = requireSession()
@@ -671,18 +699,59 @@ class JellyfinRepositoryImpl @Inject constructor(
         null
     }
 
-    private companion object {
-        const val CAST_LIMIT = 15
-        const val SIMILAR_LIMIT = 15
-        const val SIMILAR_FIELDS = "PrimaryImageAspectRatio,Overview,ProductionYear,CommunityRating"
-        const val PAGE_SIZE = 200
-        const val RESUME_LIMIT = 24
-        const val RESUMABLE_LIMIT = 20
-        const val RESUMABLE_FIELDS = "PrimaryImageAspectRatio,Overview,UserData"
-        const val NEXT_UP_LIMIT = 20
-        const val NEXT_UP_FIELDS = "PrimaryImageAspectRatio,Overview,UserData"
-        const val LIBRARY_FIELDS = "Genres,Overview,DateCreated,SortName"
-        const val IMAGE_TYPES = "Primary,Backdrop,Thumb"
-        const val MIME_SUBRIP = "application/x-subrip"
+    companion object {
+        private const val CAST_LIMIT = 15
+        private const val SIMILAR_LIMIT = 15
+        private const val SIMILAR_FIELDS = "PrimaryImageAspectRatio,Overview,ProductionYear,CommunityRating"
+        private const val PAGE_SIZE = 200
+        private const val RESUME_LIMIT = 24
+        private const val RESUMABLE_LIMIT = 20
+        private const val RESUMABLE_FIELDS = "PrimaryImageAspectRatio,Overview,UserData"
+        private const val NEXT_UP_LIMIT = 20
+        private const val NEXT_UP_FIELDS = "PrimaryImageAspectRatio,Overview,UserData"
+        private const val LIBRARY_FIELDS = "Genres,Overview,DateCreated,SortName,ProviderIds"
+        private const val IMAGE_TYPES = "Primary,Backdrop,Thumb"
+        private const val MIME_SUBRIP = "application/x-subrip"
+
+        /**
+         * Query for the library's movies or series, shared by the full and the changes-only sync. `GET Items` with
+         * `userId` is the route Jellyfin keeps current; the `Users/{userId}/Items` route is marked obsolete by the
+         * server, though it takes the same `minDateLastSaved`.
+         */
+        internal fun libraryQuery(userId: String, types: String, since: String?): Map<String, String> = buildMap {
+            put("userId", userId)
+            put("recursive", "true")
+            put("includeItemTypes", types)
+            put("fields", LIBRARY_FIELDS)
+            put("sortBy", "SortName")
+            put("sortOrder", "Ascending")
+            put("enableImageTypes", IMAGE_TYPES)
+            put("imageTypeLimit", "1")
+            put("enableUserData", "true")
+            put("enableTotalRecordCount", "true")
+            if (since != null) put("minDateLastSaved", since)
+        }
+    }
+}
+
+/** How far before the last sync a changes-only pull starts, so a server clock running behind the device loses nothing. */
+internal const val CHANGES_MARGIN_MS = 10L * 60L * 1000L
+
+/** The `minDateLastSaved` bound for a changes-only pull, as the ISO-8601 UTC instant Jellyfin expects. */
+internal fun changesSinceParam(lastSyncMs: Long): String =
+    Instant.ofEpochMilli(maxOf(0L, lastSyncMs - CHANGES_MARGIN_MS)).toString()
+
+/**
+ * Sync rows with the TMDB and IMDb ids the cache already holds filled in wherever the page leaves them out. A page
+ * without provider ids, or with blank ones, therefore never clears an id that was stored.
+ */
+internal fun List<VodItemEntity>.keepingProviderIds(cached: List<VodProviderIds>): List<VodItemEntity> {
+    val known = cached.associateBy { it.id }
+    return map { row ->
+        val kept = known[row.id] ?: return@map row
+        row.copy(
+            tmdbId = row.tmdbId ?: kept.tmdbId,
+            imdbId = row.imdbId?.takeIf { it.isNotBlank() } ?: kept.imdbId,
+        )
     }
 }

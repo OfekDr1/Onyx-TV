@@ -21,7 +21,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
@@ -82,6 +81,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -90,6 +90,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -140,6 +142,8 @@ data class PlayerUiState(
     val recording: Recording? = null,
     val audioTracks: List<TrackOption> = emptyList(),
     val textTracks: List<TrackOption> = emptyList(),
+    /** How much the subtitles are moved from their timing in the file. Zero at the start of every item. */
+    val subtitleOffsetMs: Long = 0,
     val skipOffer: SkipIntroOffer = SkipIntroOffer.None,
     val transcoding: Boolean = false,
     val hasNextEpisode: Boolean = false,
@@ -187,7 +191,7 @@ class PlayerViewModel @Inject constructor(
     private val resolveExternalVod: ResolveExternalVodUseCase,
     private val reportPlayback: ReportPlaybackUseCase,
     private val setItemWatched: SetItemWatchedUseCase,
-    settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsRepository,
 ) : ViewModel(), Player.Listener {
     // Read before the player is built, because its buffer sizes cannot change afterwards. This
     // does not wait on storage: the application has already loaded the settings at startup.
@@ -238,7 +242,15 @@ class PlayerViewModel @Inject constructor(
         // Recordings are raw transport streams with no index; this makes them seekable.
         .setConstantBitrateSeekingEnabled(true)
 
-    val player: ExoPlayer = ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
+    /** The subtitle delay in microseconds, read by the renderers on every pass so it can change during playback. */
+    private val subtitleDelayUs = AtomicLong(0L)
+
+    private val dialogueBoost = DialogueBoost(::platformAudioBoost)
+
+    val player: ExoPlayer = ExoPlayer.Builder(
+        context,
+        SubtitleSyncRenderersFactory(context) { subtitleDelayUs.get() }.setEnableDecoderFallback(true),
+    )
         .setLoadControl(loadControl(initialSettings.bufferMode))
         .setAudioAttributes(
             AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
@@ -292,6 +304,9 @@ class PlayerViewModel @Inject constructor(
 
     init {
         player.addListener(this)
+        viewModelScope.launch {
+            settings.map { it.nightMode }.distinctUntilChanged().collect { dialogueBoost.setEnabled(it) }
+        }
         player.playWhenReady = true
         start()
         viewModelScope.launch {
@@ -342,6 +357,7 @@ class PlayerViewModel @Inject constructor(
     fun tune(channel: Channel) {
         val current = _ui.value.channel
         if (current != null && current.id != channel.id) previousChannelId = current.id
+        if (current?.id != channel.id) setSubtitleOffset(0L)
         numberEntry.cancel()
         resetPlayback()
         _ui.update {
@@ -378,6 +394,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     private fun startCatchup(catchup: PlaybackRequest.Catchup) {
+        setSubtitleOffset(0L)
         resetPlayback()
         _ui.update {
             it.copy(
@@ -400,6 +417,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     private fun startRecordingFile(file: PlaybackRequest.RecordingFile) {
+        setSubtitleOffset(0L)
         resetPlayback()
         _ui.update { it.copy(loading = true, failure = null) }
         loadJob?.cancel()
@@ -434,6 +452,7 @@ class PlayerViewModel @Inject constructor(
         val fallback = sameItem
         val quality = _ui.value.quality
         if (!fallback) {
+            setSubtitleOffset(0L)
             reportStopped()
             triedTranscode = false
             transcodeRetried = false
@@ -618,6 +637,10 @@ class PlayerViewModel @Inject constructor(
             publishClock()
             reportProgress()
         }
+    }
+
+    override fun onAudioSessionIdChanged(audioSessionId: Int) {
+        dialogueBoost.attach(audioSessionId)
     }
 
     override fun onTracksChanged(tracks: Tracks) {
@@ -938,6 +961,21 @@ class PlayerViewModel @Inject constructor(
      * Caps the Jellyfin stream at [quality], or lifts the cap with [VideoQuality.AUTO]. The item
      * is reloaded from the server at the position it had reached.
      */
+    /** Night Mode on or off. Kept in the settings, so it applies to the next item too. */
+    fun setNightMode(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.update { it.copy(nightMode = enabled) } }
+    }
+
+    /** Moves the subtitles by [stepMs] from where they are now. Positive shows them later. */
+    fun nudgeSubtitleOffset(stepMs: Long) = setSubtitleOffset(SubtitleSync.nudge(_ui.value.subtitleOffsetMs, stepMs))
+
+    fun resetSubtitleOffset() = setSubtitleOffset(0L)
+
+    private fun setSubtitleOffset(offsetMs: Long) {
+        subtitleDelayUs.set(offsetMs * 1_000L)
+        _ui.update { it.copy(subtitleOffsetMs = offsetMs) }
+    }
+
     fun setQuality(quality: VideoQuality) {
         val playback = vod ?: return
         if (kind != PlayerKind.VOD || quality == _ui.value.quality) return
@@ -1299,6 +1337,7 @@ class PlayerViewModel @Inject constructor(
         reportStopped()
         numberEntry.cancel()
         player.removeListener(this)
+        dialogueBoost.release()
         player.release()
     }
 
