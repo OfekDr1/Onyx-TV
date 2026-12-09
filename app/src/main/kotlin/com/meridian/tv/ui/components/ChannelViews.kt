@@ -25,23 +25,25 @@ import com.meridian.domain.model.ChannelGroup
 import com.meridian.domain.model.EpgProgram
 import com.meridian.tv.R
 import com.meridian.tv.ui.theme.Type
+import com.meridian.tv.ui.theme.liteDp
+import com.meridian.tv.ui.theme.liteText
 
 /** Number, logo, name and the programme on air: the same row in Live TV and the player overlay. */
 @Composable
 fun RowScope.ChannelRowContent(channel: Channel, program: EpgProgram?, nowMs: Long, nameMaxLines: Int = 1) {
     Text(
         text = channel.number.toString(),
-        style = Type.Label,
+        style = liteText(Type.Label),
         color = dimContent(),
         textAlign = TextAlign.Center,
         maxLines = 1,
-        modifier = Modifier.width(46.dp),
+        modifier = Modifier.width(liteDp(46.dp, 62.dp)),
     )
     ChannelLogo(channel.logoUrl, channel.name)
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(channel.name, style = Type.Body, fontWeight = FontWeight.SemiBold, maxLines = nameMaxLines, overflow = TextOverflow.Ellipsis)
+        Text(channel.name, style = liteText(Type.Body), fontWeight = FontWeight.SemiBold, maxLines = nameMaxLines, overflow = TextOverflow.Ellipsis)
         if (program != null) {
-            Text(program.title, style = Type.Caption, color = dimContent(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(program.title, style = liteText(Type.Caption), color = dimContent(), maxLines = 1, overflow = TextOverflow.Ellipsis)
             ProgressLine(
                 fraction = program.progressAt(nowMs),
                 modifier = Modifier.fillMaxWidth().padding(top = 2.dp),

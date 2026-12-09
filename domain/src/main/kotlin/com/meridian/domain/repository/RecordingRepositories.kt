@@ -37,6 +37,9 @@ interface RecordingRepository {
     /** Marks the entry failed and discards any file it left behind. */
     suspend fun markFailed(id: Long, finishedAtMs: Long, error: RecordingError)
 
+    /** Records the NAS path of an exported recording. With [deleteLocal] the device's copy is removed too. */
+    suspend fun markExported(id: Long, remotePath: String, deleteLocal: Boolean)
+
     /** Bytes currently on disk for the recording. Zero if it has no file. */
     suspend fun fileSize(id: Long): Long
 

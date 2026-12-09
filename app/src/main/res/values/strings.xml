@@ -455,4 +455,59 @@
     <string name="keyaction_exit_player">Exit player</string>
     <string name="keyaction_channel_list_then_exit">Quick channel list (Back again to exit)</string>
     <string name="keyaction_last_channel">Previous watched channel (Back twice to exit)</string>
+
+    <!-- NAS / SMB export -->
+    <string name="settings_nas">NAS / SMB export</string>
+    <string name="nas_auto_export">Auto-export completed recordings to NAS / SMB</string>
+    <string name="nas_delete_local">Delete local recording after successful upload</string>
+    <string name="nas_server">Server and share</string>
+    <string name="nas_not_set">Not set</string>
+    <string name="nas_edit_title">NAS / SMB connection</string>
+    <string name="nas_host">Host or IP</string>
+    <string name="nas_host_hint">192.168.1.20</string>
+    <string name="nas_share">Share name</string>
+    <string name="nas_base_folder">Base subfolder</string>
+    <string name="nas_base_folder_hint">TV Shows</string>
+    <string name="nas_username">Username</string>
+    <string name="nas_password">Password</string>
+    <string name="nas_test">Test Connection</string>
+    <string name="nas_testing">Connecting…</string>
+    <string name="nas_test_passed">Connected. Recordings can be written to this folder.</string>
+    <string name="nas_test_failed">Connection failed: %1$s</string>
+    <string name="nas_reason_not_configured">Enter the host and the share name.</string>
+    <string name="nas_reason_unreachable">The NAS could not be reached. Check the address and that it is on.</string>
+    <string name="nas_reason_timed_out">The NAS did not answer in time.</string>
+    <string name="nas_reason_authentication">The username or password was refused.</string>
+    <string name="nas_reason_share_not_found">That share does not exist on the NAS.</string>
+    <string name="nas_reason_access_denied">This account cannot write to the share.</string>
+    <string name="nas_reason_unknown">Something unexpected went wrong.</string>
+
+    <!-- Simple Viewing Mode -->
+    <string name="settings_simple_mode">Simple Viewing Mode</string>
+    <string name="simple_mode_note">Live TV and the guide only, with larger text. Leaving needs the PIN.</string>
+    <string name="simple_mode_enabled">Enabled</string>
+    <string name="simple_mode_setup_title">Choose a 4-digit PIN</string>
+    <string name="simple_mode_setup_message">The PIN is needed to leave Simple Viewing Mode.</string>
+    <string name="simple_mode_confirm_title">Enter the PIN again</string>
+    <string name="simple_mode_mismatch">The two PINs did not match. Start again.</string>
+    <string name="simple_mode_exit">Exit Simple Mode</string>
+    <string name="simple_mode_exit_title">Exit Simple Mode</string>
+    <string name="simple_mode_exit_message">Enter the PIN to restore the full app.</string>
+    <string name="simple_mode_wrong_pin">That PIN is not right.</string>
+    <string name="pin_delete">Delete</string>
+    <string name="pin_ok">OK</string>
+
+    <!-- Updates -->
+    <string name="update_check">Check for Updates</string>
+    <string name="update_checking">Checking GitHub…</string>
+    <string name="update_up_to_date">Onyx TV %1$s is the newest version.</string>
+    <string name="update_available">Version %1$s is available.</string>
+    <string name="update_no_package">This release has no APK to install.</string>
+    <string name="update_install">Install Update</string>
+    <string name="update_downloading">Downloading… %1$d%%</string>
+    <string name="update_downloading_unknown">Downloading…</string>
+    <string name="update_check_failed">Could not check for updates: %1$s</string>
+    <string name="update_download_failed">Download failed: %1$s</string>
+    <string name="update_opened">The installer is open. Follow its prompts to finish.</string>
+    <string name="update_install_blocked">Allow Onyx TV to install apps in the system settings, then try again.</string>
 </resources>

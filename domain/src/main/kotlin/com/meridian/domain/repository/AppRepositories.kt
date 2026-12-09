@@ -3,6 +3,7 @@ package com.meridian.domain.repository
 import com.meridian.domain.model.AppSettings
 import com.meridian.domain.model.ChannelGroup
 import com.meridian.domain.model.SyncStatus
+import com.meridian.domain.logic.PinRecord
 import com.meridian.domain.model.SyncTarget
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +27,11 @@ interface SettingsRepository {
     suspend fun liveGroup(sourceId: Long): ChannelGroup
 
     suspend fun setLiveGroup(sourceId: Long, group: ChannelGroup)
+
+    /** The PIN that locks Simple Viewing Mode, stored only as a salted hash. Null while none has been set. */
+    suspend fun simpleModePin(): PinRecord?
+
+    suspend fun setSimpleModePin(record: PinRecord?)
 }
 
 interface SyncRepository {

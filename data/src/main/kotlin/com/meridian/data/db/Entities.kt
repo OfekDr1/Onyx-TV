@@ -130,6 +130,8 @@ data class RecordingEntity(
     val finishedAtMs: Long?,
     val error: String?,
     val createdAtMs: Long,
+    /** Where the recording was copied on the NAS share, once exported. */
+    val exportedPath: String? = null,
 )
 
 /** A series the viewer asked to record. [normalizedShowTitle] is unique, so one rule covers each show. */

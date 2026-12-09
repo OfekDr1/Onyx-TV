@@ -28,6 +28,7 @@ import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.PlaybackRequest
 import com.meridian.domain.model.SimilarItem
 import com.meridian.domain.usecase.LastChannelStartUseCase
+import com.meridian.domain.usecase.SimpleModeStartUseCase
 import com.meridian.tv.player.PlayerScreen
 import com.meridian.tv.ui.home.HomeActions
 import com.meridian.tv.ui.home.HomeShell
@@ -44,8 +45,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 
 @HiltViewModel
-class StartupViewModel @Inject constructor(private val lastChannel: LastChannelStartUseCase) : ViewModel() {
-    suspend fun lastChannelRequest(): PlaybackRequest.Live? = lastChannel()
+class StartupViewModel @Inject constructor(
+    private val lastChannel: LastChannelStartUseCase,
+    private val simpleModeStart: SimpleModeStartUseCase,
+) : ViewModel() {
+    /** The channel a fresh launch plays: in Simple Viewing Mode the last watched or first one, otherwise the Settings option. */
+    suspend fun startRequest(): PlaybackRequest.Live? = simpleModeStart() ?: lastChannel()
 }
 
 @Composable
@@ -56,7 +61,7 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
         if (!startupHandled) {
             startupHandled = true
             // Opened over Home, which starts on Live TV, so Back returns to Live TV instead of leaving the app.
-            startup.lastChannelRequest()?.let { navController.navigate(Routes.player(it)) }
+            startup.startRequest()?.let { navController.navigate(Routes.player(it)) }
         }
     }
     val actions = remember(navController) {

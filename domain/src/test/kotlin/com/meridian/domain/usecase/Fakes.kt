@@ -1,9 +1,17 @@
 package com.meridian.domain.usecase
 
 import com.meridian.domain.logic.TimeWindow
+import com.meridian.domain.logic.PinRecord
 import com.meridian.domain.model.AppError
+import com.meridian.domain.model.AppRelease
 import com.meridian.domain.model.AppSettings
 import com.meridian.domain.model.CastMember
+import com.meridian.domain.model.NasExportSettings
+import com.meridian.domain.model.NasOutcome
+import com.meridian.domain.model.ReleaseAsset
+import com.meridian.domain.repository.NasExportRepository
+import com.meridian.domain.repository.RecordingExportScheduler
+import com.meridian.domain.repository.UpdateRepository
 import com.meridian.domain.model.DiscoverItem
 import com.meridian.domain.model.DiscoverMediaType
 import com.meridian.domain.model.DiscoverPage
@@ -146,6 +154,10 @@ class FakeRecordingRepository : RecordingRepository {
         it.copy(status = RecordingStatus.FAILED, finishedAtMs = finishedAtMs, error = error, filePath = null)
     }
 
+    override suspend fun markExported(id: Long, remotePath: String, deleteLocal: Boolean) = update(id) {
+        it.copy(exportedPath = remotePath, filePath = if (deleteLocal) null else it.filePath)
+    }
+
     override suspend fun fileSize(id: Long): Long = fileSizes[id] ?: 0L
 
     override suspend fun storageInfo(): StorageInfo = StorageInfo(0, 0, 0)
@@ -205,6 +217,52 @@ class FakeSettingsRepository(initial: AppSettings = AppSettings()) : SettingsRep
     override suspend fun liveGroup(sourceId: Long): ChannelGroup = ChannelGroup.All
 
     override suspend fun setLiveGroup(sourceId: Long, group: ChannelGroup) = Unit
+
+    private var pin: PinRecord? = null
+
+    override suspend fun simpleModePin(): PinRecord? = pin
+
+    override suspend fun setSimpleModePin(record: PinRecord?) {
+        pin = record
+    }
+}
+
+class FakeNasExportRepository(var settings: NasExportSettings = NasExportSettings()) : NasExportRepository {
+    var uploadResult: NasOutcome = NasOutcome.Done
+    val uploads = ArrayList<Pair<String, String>>()
+
+    override fun observeSettings(): Flow<NasExportSettings> = unused()
+
+    override suspend fun current(): NasExportSettings = settings
+
+    override suspend fun save(settings: NasExportSettings) = unused()
+
+    override suspend fun testConnection(settings: NasExportSettings): NasOutcome = unused()
+
+    override suspend fun upload(source: String, remotePath: String, settings: NasExportSettings): NasOutcome {
+        uploads += source to remotePath
+        return uploadResult
+    }
+}
+
+class FakeRecordingExportScheduler : RecordingExportScheduler {
+    val queued = ArrayList<Long>()
+
+    override fun enqueue(recordingId: Long) {
+        queued += recordingId
+    }
+}
+
+class FakeUpdateRepository(var release: Outcome<AppRelease> = Outcome.Err(AppError.Network)) : UpdateRepository {
+    var downloadResult: Outcome<String> = Outcome.Ok("/cache/updates/update.apk")
+    val downloads = ArrayList<ReleaseAsset>()
+
+    override suspend fun latestRelease(): Outcome<AppRelease> = release
+
+    override suspend fun download(asset: ReleaseAsset, onProgress: (Float?) -> Unit): Outcome<String> {
+        downloads += asset
+        return downloadResult
+    }
 }
 
 class FakeSyncRepository : SyncRepository {
@@ -450,7 +508,12 @@ class FakeJellyfinRepository(private val library: List<MediaItem> = emptyList())
     override suspend fun libraryIdForTmdb(type: DiscoverMediaType, tmdbId: Int): String? =
         if (tmdbId in ownedTmdbIds) "owned-$tmdbId" else null
 
-    override suspend fun requestLibraryScan(): Outcome<Unit> = unused()
+    var libraryScans = 0
+
+    override suspend fun requestLibraryScan(): Outcome<Unit> {
+        libraryScans++
+        return Outcome.Ok(Unit)
+    }
 
     override suspend fun watchedTitles(limit: Int): Outcome<List<TitleRef>> = unused()
 

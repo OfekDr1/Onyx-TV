@@ -4,6 +4,7 @@ import com.meridian.domain.logic.RecordingPlanner
 import com.meridian.domain.model.AppError
 import com.meridian.domain.model.Channel
 import com.meridian.domain.model.EpgProgram
+import com.meridian.domain.model.NasExportSettings
 import com.meridian.domain.model.Outcome
 import com.meridian.domain.model.Recording
 import com.meridian.domain.model.RecordingError
@@ -32,10 +33,12 @@ class RecordingUseCasesTest {
     private val scheduler = FakeRecordingScheduler()
     private val engine = FakeRecordingEngine(recordings)
     private val channels = FakeChannelRepository(listOf(channel))
+    private val exportQueue = FakeRecordingExportScheduler()
+    private val queueExport = QueueRecordingExportUseCase(FakeNasExportRepository(NasExportSettings(enabled = true, host = "nas", share = "media")), exportQueue)
 
     private val schedule = ScheduleProgramRecordingUseCase(recordings, scheduler, clock)
-    private val run = RunRecordingUseCase(recordings, channels, engine, clock)
-    private val recover = RecoverRecordingsUseCase(recordings, scheduler, clock)
+    private val run = RunRecordingUseCase(recordings, channels, engine, clock, queueExport)
+    private val recover = RecoverRecordingsUseCase(recordings, scheduler, clock, queueExport)
 
     private fun program(startMin: Long, endMin: Long, title: String = "Evening News", description: String? = "Headlines") =
         EpgProgram(1, 1, "news", title, description, now + startMin * minute, now + endMin * minute)

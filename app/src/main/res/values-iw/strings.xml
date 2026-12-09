@@ -459,4 +459,59 @@
     <string name="keyaction_exit_player">יציאה מהנגן</string>
     <string name="keyaction_channel_list_then_exit">רשימת ערוצים מהירה (חזרה נוספת ליציאה)</string>
     <string name="keyaction_last_channel">הערוץ הקודם שנצפה (חזרה פעמיים ליציאה)</string>
+
+    <!-- NAS / SMB export -->
+    <string name="settings_nas">ייצוא ל-NAS / SMB</string>
+    <string name="nas_auto_export">ייצוא אוטומטי של הקלטות ל-NAS</string>
+    <string name="nas_delete_local">מחק קובץ מקומי לאחר העברה מוצלחת</string>
+    <string name="nas_server">שרת ותיקייה משותפת</string>
+    <string name="nas_not_set">לא הוגדר</string>
+    <string name="nas_edit_title">חיבור ל-NAS / SMB</string>
+    <string name="nas_host">שם מארח או IP</string>
+    <string name="nas_host_hint">192.168.1.20</string>
+    <string name="nas_share">שם התיקייה המשותפת</string>
+    <string name="nas_base_folder">תיקיית בסיס</string>
+    <string name="nas_base_folder_hint">תוכניות טלוויזיה</string>
+    <string name="nas_username">שם משתמש</string>
+    <string name="nas_password">סיסמה</string>
+    <string name="nas_test">בדוק חיבור</string>
+    <string name="nas_testing">מתחבר…</string>
+    <string name="nas_test_passed">החיבור תקין. ניתן לכתוב הקלטות לתיקייה הזו.</string>
+    <string name="nas_test_failed">החיבור נכשל: %1$s</string>
+    <string name="nas_reason_not_configured">הזן שם מארח ושם תיקייה משותפת.</string>
+    <string name="nas_reason_unreachable">לא ניתן להגיע ל-NAS. בדוק את הכתובת ושהמכשיר פועל.</string>
+    <string name="nas_reason_timed_out">ה-NAS לא הגיב בזמן.</string>
+    <string name="nas_reason_authentication">שם המשתמש או הסיסמה נדחו.</string>
+    <string name="nas_reason_share_not_found">התיקייה המשותפת לא נמצאה ב-NAS.</string>
+    <string name="nas_reason_access_denied">לחשבון הזה אין הרשאת כתיבה לתיקייה.</string>
+    <string name="nas_reason_unknown">אירעה שגיאה לא צפויה.</string>
+
+    <!-- Simple Viewing Mode -->
+    <string name="settings_simple_mode">מצב צפייה פשוט</string>
+    <string name="simple_mode_note">רק טלוויזיה חיה ולוח השידורים, עם טקסט מוגדל. היציאה דורשת קוד PIN.</string>
+    <string name="simple_mode_enabled">מופעל</string>
+    <string name="simple_mode_setup_title">בחר קוד PIN בן 4 ספרות</string>
+    <string name="simple_mode_setup_message">קוד ה-PIN נדרש כדי לצאת ממצב צפייה פשוט.</string>
+    <string name="simple_mode_confirm_title">הזן שוב את קוד ה-PIN</string>
+    <string name="simple_mode_mismatch">שני קודי ה-PIN לא תאמו. התחל שוב.</string>
+    <string name="simple_mode_exit">יציאה ממצב פשוט</string>
+    <string name="simple_mode_exit_title">יציאה ממצב פשוט</string>
+    <string name="simple_mode_exit_message">הזן את קוד ה-PIN כדי לשחזר את כל האפליקציה.</string>
+    <string name="simple_mode_wrong_pin">קוד ה-PIN שגוי.</string>
+    <string name="pin_delete">מחק</string>
+    <string name="pin_ok">אישור</string>
+
+    <!-- Updates -->
+    <string name="update_check">בדוק עדכונים</string>
+    <string name="update_checking">בודק ב-GitHub…</string>
+    <string name="update_up_to_date">Onyx TV %1$s היא הגרסה העדכנית ביותר.</string>
+    <string name="update_available">גרסה %1$s זמינה.</string>
+    <string name="update_no_package">לגרסה זו אין קובץ APK להתקנה.</string>
+    <string name="update_install">התקן עדכון</string>
+    <string name="update_downloading">מוריד… %1$d%%</string>
+    <string name="update_downloading_unknown">מוריד…</string>
+    <string name="update_check_failed">לא ניתן לבדוק עדכונים: %1$s</string>
+    <string name="update_download_failed">ההורדה נכשלה: %1$s</string>
+    <string name="update_opened">מתקין העדכון נפתח. עקוב אחר ההנחיות כדי לסיים.</string>
+    <string name="update_install_blocked">אפשר ל-Onyx TV להתקין אפליקציות בהגדרות המערכת, ונסה שוב.</string>
 </resources>

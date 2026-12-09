@@ -26,12 +26,14 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +71,7 @@ import com.meridian.domain.model.MediaItem
 import com.meridian.domain.model.MediaType
 import com.meridian.domain.model.PlaybackRequest
 import com.meridian.domain.model.StartScreen
+import com.meridian.domain.usecase.ExitSimpleModeUseCase
 import com.meridian.domain.usecase.ObserveActiveSourceUseCase
 import com.meridian.domain.usecase.ObserveSeerrSettingsUseCase
 import com.meridian.domain.usecase.ObserveJellyfinSessionUseCase
@@ -85,7 +88,9 @@ import com.meridian.tv.ui.live.LiveScreen
 import com.meridian.tv.ui.recordings.RecordingsScreen
 import com.meridian.tv.ui.search.SearchScreen
 import com.meridian.tv.ui.settings.SettingsScreen
+import com.meridian.tv.ui.settings.SimpleModeExitDialog
 import com.meridian.tv.ui.theme.Dimens
+import com.meridian.tv.ui.theme.LocalLiteMode
 import com.meridian.tv.ui.theme.Palette
 import com.meridian.tv.ui.theme.Type
 import com.meridian.tv.ui.vod.FeaturedScreen
@@ -120,7 +125,8 @@ enum class Section(val icon: ImageVector, @param:StringRes val label: Int) {
          * has been set up, otherwise on whatever content exists, otherwise on setup. The last watched
          * channel option lands on Live TV; the app opens that channel on top of it when it can.
          */
-        fun startFor(preferred: StartScreen, hasSource: Boolean, hasLibrary: Boolean): Section = when {
+        fun startFor(preferred: StartScreen, hasSource: Boolean, hasLibrary: Boolean, simpleMode: Boolean = false): Section = when {
+            simpleMode -> LIVE
             (preferred == StartScreen.LIVE_TV || preferred == StartScreen.LAST_CHANNEL) && hasSource -> LIVE
             preferred == StartScreen.GUIDE && hasSource -> GUIDE
             preferred == StartScreen.VOD && hasLibrary -> HOME
@@ -131,24 +137,36 @@ enum class Section(val icon: ImageVector, @param:StringRes val label: Int) {
     }
 }
 
+/** Sections offered in Simple Viewing Mode: Live TV and the guide, and nothing else. */
+private val SimpleSections = listOf(Section.LIVE, Section.GUIDE)
+
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     observeActiveSource: ObserveActiveSourceUseCase,
     observeSession: ObserveJellyfinSessionUseCase,
     observeSettings: ObserveSettingsUseCase,
     observeSeerr: ObserveSeerrSettingsUseCase,
+    private val exitSimpleMode: ExitSimpleModeUseCase,
 ) : ViewModel() {
     /** Discover appears in the rail only once a Seerr server is configured. */
     val discoverVisible: StateFlow<Boolean> =
         observeSeerr.configured().stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    val simpleMode: StateFlow<Boolean> = observeSettings()
+        .map { it.simpleMode }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     val startSection: StateFlow<Section?> = combine(
         observeActiveSource(),
         observeSession(),
-        observeSettings().map { it.startScreen }.distinctUntilChanged(),
-    ) { source, session, preferred ->
-        Section.startFor(preferred, hasSource = source != null, hasLibrary = session != null)
+        observeSettings().map { it.startScreen to it.simpleMode }.distinctUntilChanged(),
+    ) { source, session, (preferred, simple) ->
+        Section.startFor(preferred, hasSource = source != null, hasLibrary = session != null, simpleMode = simple)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Leaves Simple Viewing Mode when [pin] is right. */
+    suspend fun leaveSimpleMode(pin: String): Boolean = exitSimpleMode(pin)
 }
 
 class HomeActions(
@@ -176,9 +194,17 @@ fun HomeShell(
 ) {
     val startSection by viewModel.startSection.collectAsStateWithLifecycle()
     val discoverVisible by viewModel.discoverVisible.collectAsStateWithLifecycle()
+    val simpleMode by viewModel.simpleMode.collectAsStateWithLifecycle()
     var section by rememberSaveable { mutableStateOf<Section?>(null) }
+    var leavingSimple by rememberSaveable { mutableStateOf(false) }
+    var wrongSimplePin by remember { mutableStateOf(false) }
     LaunchedEffect(startSection) {
         if (section == null && startSection != null) section = startSection
+    }
+    // Turning the mode on while another section is open moves to Live TV, the one section it keeps.
+    LaunchedEffect(simpleMode) {
+        val open = section
+        if (simpleMode && open != null && open !in SimpleSections) section = Section.LIVE
     }
     // Another screen (the player's "open guide" key) asked for a particular section.
     LaunchedEffect(requestedSection) {
@@ -218,29 +244,41 @@ fun HomeShell(
                     // The button that asked for this disappears with its screen, so focus is
                     // handed to the rail entry of the section being opened.
                     val toSettings: () -> Unit = {
-                        section = Section.SETTINGS
-                        focusRailPending = true
+                        if (!simpleMode) {
+                            section = Section.SETTINGS
+                            focusRailPending = true
+                        }
                     }
-                    when (current) {
-                        Section.HOME -> FeaturedScreen(actions, onOpenSettings = toSettings)
-                        Section.LIVE -> LiveScreen(actions, onOpenSettings = toSettings)
-                        Section.GUIDE -> GuideScreen(actions, onOpenSettings = toSettings)
-                        Section.MOVIES -> LibraryScreen(MediaType.MOVIE, actions, onOpenSettings = toSettings)
-                        Section.SERIES -> LibraryScreen(MediaType.SERIES, actions, onOpenSettings = toSettings)
-                        Section.RECORDINGS -> RecordingsScreen(actions)
-                        Section.SEARCH -> SearchScreen(actions)
-                        Section.DISCOVER -> DiscoverScreen(actions, onOpenSettings = toSettings, searchFocus = discoverSearchFocus)
-                        Section.SETTINGS -> SettingsScreen(actions)
+                    CompositionLocalProvider(LocalLiteMode provides simpleMode) {
+                        when (current) {
+                            Section.HOME -> FeaturedScreen(actions, onOpenSettings = toSettings)
+                            Section.LIVE -> LiveScreen(actions, onOpenSettings = toSettings)
+                            Section.GUIDE -> GuideScreen(actions, onOpenSettings = toSettings)
+                            Section.MOVIES -> LibraryScreen(MediaType.MOVIE, actions, onOpenSettings = toSettings)
+                            Section.SERIES -> LibraryScreen(MediaType.SERIES, actions, onOpenSettings = toSettings)
+                            Section.RECORDINGS -> RecordingsScreen(actions)
+                            Section.SEARCH -> SearchScreen(actions)
+                            Section.DISCOVER -> DiscoverScreen(actions, onOpenSettings = toSettings, searchFocus = discoverSearchFocus)
+                            Section.SETTINGS -> SettingsScreen(actions)
+                        }
                     }
                 }
             }
             NavigationRail(
-                sections = Section.entries.filter { it != Section.DISCOVER || discoverVisible },
+                sections = if (simpleMode) SimpleSections else Section.entries.filter { it != Section.DISCOVER || discoverVisible },
                 selected = current,
                 expanded = railFocused,
                 requesters = railRequesters,
                 onFocusChanged = { railFocused = it },
                 onSelect = { section = it },
+                onExitSimpleMode = if (simpleMode) {
+                    {
+                        wrongSimplePin = false
+                        leavingSimple = true
+                    }
+                } else {
+                    null
+                },
                 onActivate = {
                     // Content may still be composing when OK is pressed, so retry for a few frames.
                     // Discover targets its search field, since its nearest focusable can be "Open settings".
@@ -257,6 +295,21 @@ fun HomeShell(
                     }
                 },
             )
+            if (leavingSimple) {
+                SimpleModeExitDialog(
+                    wrongPin = wrongSimplePin,
+                    onSubmit = { pin ->
+                        scope.launch {
+                            if (viewModel.leaveSimpleMode(pin)) {
+                                leavingSimple = false
+                            } else {
+                                wrongSimplePin = true
+                            }
+                        }
+                    },
+                    onDismiss = { leavingSimple = false },
+                )
+            }
         }
     }
 }
@@ -269,6 +322,7 @@ private fun NavigationRail(
     requesters: Map<Section, FocusRequester>,
     onFocusChanged: (Boolean) -> Unit,
     onSelect: (Section) -> Unit,
+    onExitSimpleMode: (() -> Unit)?,
     onActivate: () -> Unit,
 ) {
     val width by animateDpAsState(
@@ -335,6 +389,28 @@ private fun NavigationRail(
                         if (expanded) {
                             Text(stringResource(item.label), style = Type.Label, maxLines = 1, overflow = TextOverflow.Clip)
                         }
+                    }
+                }
+            }
+        }
+        onExitSimpleMode?.let { exit ->
+            SelectableItem(
+                selected = false,
+                onClick = exit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(RailItemHeight)
+                    .focusMemory("rail:exit-simple"),
+                focusedScale = 1f,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Icon(Icons.Rounded.Lock, contentDescription = stringResource(R.string.simple_mode_exit), modifier = Modifier.size(24.dp))
+                    if (expanded) {
+                        Text(stringResource(R.string.simple_mode_exit), style = Type.Label, maxLines = 1, overflow = TextOverflow.Clip)
                     }
                 }
             }

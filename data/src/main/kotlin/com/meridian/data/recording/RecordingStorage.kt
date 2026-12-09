@@ -11,8 +11,10 @@ import com.meridian.domain.model.StorageInfo
 import com.meridian.domain.model.StorageVolume
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -139,6 +141,17 @@ class RecordingStorage @Inject constructor(
         }.getOrDefault(false)
     } else {
         writableDirectory(location.trim()) != null
+    }
+
+    /** Opens a finished recording for reading, from a file path or a document URI. Null when it cannot be opened. */
+    fun openForRead(location: String): InputStream? = try {
+        if (StoragePaths.isContentUri(location)) {
+            context.contentResolver.openInputStream(Uri.parse(location))
+        } else {
+            FileInputStream(location)
+        }
+    } catch (_: Exception) {
+        null
     }
 
     fun sizeOf(location: String): Long = try {

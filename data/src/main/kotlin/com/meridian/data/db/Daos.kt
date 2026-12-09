@@ -268,6 +268,12 @@ interface RecordingDao {
             "error = :error, filePath = NULL, sizeBytes = 0 WHERE id = :id",
     )
     suspend fun markFailed(id: Long, finishedAtMs: Long, error: String)
+
+    @Query("UPDATE recordings SET exportedPath = :remotePath WHERE id = :id")
+    suspend fun markExported(id: Long, remotePath: String)
+
+    @Query("UPDATE recordings SET filePath = NULL WHERE id = :id")
+    suspend fun clearFilePath(id: Long)
 }
 
 @Dao

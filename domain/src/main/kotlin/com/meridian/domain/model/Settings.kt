@@ -139,6 +139,8 @@ data class AppSettings(
     val nightMode: Boolean = false,
     /** A directory path or a document-tree URI. Null records to the app's own storage. */
     val recordingLocation: String? = null,
+    /** Simple Viewing Mode: only Live TV and the guide are offered. Leaving it needs the PIN. */
+    val simpleMode: Boolean = false,
     val keys: KeyBindings = KeyBindings(),
 ) {
     val epgOffsetMs: Long get() = epgOffsetMinutes * 60_000L

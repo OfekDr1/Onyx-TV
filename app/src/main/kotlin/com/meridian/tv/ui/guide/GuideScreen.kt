@@ -92,6 +92,8 @@ import com.meridian.tv.ui.live.NoSourceState
 import com.meridian.tv.ui.theme.Dimens
 import com.meridian.tv.ui.theme.Palette
 import com.meridian.tv.ui.theme.Type
+import com.meridian.tv.ui.theme.liteDp
+import com.meridian.tv.ui.theme.liteText
 import com.meridian.tv.ui.util.TimeText
 import com.meridian.tv.ui.util.currentLocale
 import com.meridian.tv.ui.util.durationText
@@ -103,6 +105,11 @@ import kotlin.math.roundToInt
 private val ChannelColumn = 200.dp
 private val RowHeight = 62.dp
 private val HeaderHeight = 46.dp
+
+/** Simple Viewing Mode's larger guide: a wider channel column, taller rows and header. */
+private val LiteChannelColumn = 250.dp
+private val LiteRowHeight = 80.dp
+private val LiteHeaderHeight = 58.dp
 private val HourWidth = 300.dp
 private const val TICK_MS = 30L * 60L * 1000L
 private const val HOUR_MS = 60L * 60L * 1000L
@@ -185,7 +192,7 @@ private fun GuideContent(state: LiveUiState, live: LiveViewModel, guide: GuideVi
         }
 
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val viewportPx = with(density) { (maxWidth - ChannelColumn).toPx() }
+            val viewportPx = with(density) { (maxWidth - liteDp(ChannelColumn, LiteChannelColumn)).toPx() }
             SideEffect { viewport = viewportPx }
             LaunchedEffect(scale, viewportPx) { guide.ensureLaidOut(scale, viewportPx) }
             val target = guide.scrollTarget
@@ -295,8 +302,8 @@ private fun TimelineHeader(
     val ticks = remember(scale, range) { scale.ticks(TICK_MS).filter { it in range } }
     val density = LocalDensity.current
     val labelGap = with(density) { 7.dp.roundToPx() }
-    Row(Modifier.fillMaxWidth().height(HeaderHeight)) {
-        Box(Modifier.width(ChannelColumn).fillMaxHeight().padding(start = 10.dp, bottom = 6.dp), Alignment.BottomStart) {
+    Row(Modifier.fillMaxWidth().height(liteDp(HeaderHeight, LiteHeaderHeight))) {
+        Box(Modifier.width(liteDp(ChannelColumn, LiteChannelColumn)).fillMaxHeight().padding(start = 10.dp, bottom = 6.dp), Alignment.BottomStart) {
             Text(
                 dayText(window, window.dayOffsetOf(cursorMs), locale).uppercase(),
                 style = Type.Overline,
@@ -359,11 +366,12 @@ private fun NowMarker(scale: TimelineScale, scroll: () -> Float, nowMs: Long, vi
     val label = remember(nowMs / 60_000L) {
         measurer.measure(TimeText.clock(nowMs), Type.Overline.copy(color = Palette.OnAccent))
     }
+    val channelColumn = liteDp(ChannelColumn, LiteChannelColumn)
     Canvas(Modifier.fillMaxSize()) {
         val x = scale.screenX(nowMs, scroll())
         if (x < 0 || x > viewportPx.roundToInt()) return@Canvas
         // Whole pixels, exactly as the rows lay out their channel column.
-        val columnPx = ChannelColumn.roundToPx()
+        val columnPx = channelColumn.roundToPx()
         val px = if (rtl) size.width - columnPx - x else (columnPx + x).toFloat()
         val stroke = 2.dp.toPx()
         val pillHeight = label.size.height + 4.dp.toPx()
@@ -412,7 +420,7 @@ private fun GuideRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(RowHeight)
+            .height(liteDp(RowHeight, LiteRowHeight))
             .focusMemory("guide:${channel.id}")
             .onFocusChanged {
                 focused = it.isFocused
@@ -446,7 +454,7 @@ private fun GuideRow(
     ) {
         Row(
             modifier = Modifier
-                .width(ChannelColumn)
+                .width(liteDp(ChannelColumn, LiteChannelColumn))
                 .fillMaxHeight()
                 .padding(end = 3.dp, top = 2.dp, bottom = 2.dp)
                 .clip(RoundedCornerShape(7.dp))
@@ -458,7 +466,7 @@ private fun GuideRow(
             val content = if (focused) Palette.OnAccent else Palette.Text
             Text(
                 channel.number.toString(),
-                style = Type.Caption,
+                style = liteText(Type.Caption),
                 color = if (focused) Palette.OnAccent else Palette.TextFaint,
                 maxLines = 1,
                 modifier = Modifier.width(30.dp),
@@ -466,7 +474,7 @@ private fun GuideRow(
             ChannelLogo(channel.logoUrl, channel.name, width = 46.dp, height = 32.dp)
             Text(
                 channel.name,
-                style = Type.Caption,
+                style = liteText(Type.Caption),
                 fontWeight = FontWeight.SemiBold,
                 color = content,
                 maxLines = 2,
@@ -531,10 +539,13 @@ private fun ProgramCell(program: EpgProgram, timing: ProgramTiming, highlighted:
             .clip(RoundedCornerShape(7.dp))
             .background(background),
     ) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(
+            Modifier.padding(horizontal = liteDp(10.dp, 14.dp), vertical = liteDp(8.dp, 12.dp)),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text(
                 program.title,
-                style = Type.Label,
+                style = liteText(Type.Label),
                 fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
                 color = title,
                 maxLines = 1,
@@ -543,7 +554,7 @@ private fun ProgramCell(program: EpgProgram, timing: ProgramTiming, highlighted:
             )
             Text(
                 TimeText.range(program.startMs, program.endMs),
-                style = Type.Caption,
+                style = liteText(Type.Caption),
                 color = detail,
                 maxLines = 1,
                 softWrap = false,

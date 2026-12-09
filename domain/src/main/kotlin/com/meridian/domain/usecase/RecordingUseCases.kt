@@ -140,6 +140,7 @@ class RunRecordingUseCase @Inject constructor(
     private val channels: ChannelRepository,
     private val engine: RecordingEngine,
     private val clock: WallClock,
+    private val queueExport: QueueRecordingExportUseCase,
 ) {
     suspend operator fun invoke(recordingId: Long) {
         val recording = recordings.get(recordingId) ?: return
@@ -185,6 +186,7 @@ class RunRecordingUseCase @Inject constructor(
         val now = clock.now()
         if (size >= RecordingPlanner.MIN_USABLE_BYTES) {
             recordings.markCompleted(recordingId, now, size, warning = error)
+            queueExport(recordingId)
         } else {
             recordings.markFailed(recordingId, now, error ?: RecordingError.NO_DATA)
         }
@@ -199,6 +201,7 @@ class RecoverRecordingsUseCase @Inject constructor(
     private val recordings: RecordingRepository,
     private val scheduler: RecordingScheduler,
     private val clock: WallClock,
+    private val queueExport: QueueRecordingExportUseCase,
 ) {
     suspend operator fun invoke() {
         val now = clock.now()
@@ -211,6 +214,7 @@ class RecoverRecordingsUseCase @Inject constructor(
                 val size = recordings.fileSize(recording.id)
                 if (size >= RecordingPlanner.MIN_USABLE_BYTES) {
                     recordings.markCompleted(recording.id, now, size, RecordingError.INTERRUPTED)
+                    queueExport(recording.id)
                 } else {
                     recordings.markFailed(recording.id, now, RecordingError.INTERRUPTED)
                 }

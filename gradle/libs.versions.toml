@@ -23,6 +23,7 @@ coroutines = "1.11.0"
 desugar = "2.1.5"
 kxml2 = "2.3.0"
 junit = "4.13.2"
+smbj = "0.13.0"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -84,6 +85,7 @@ desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref 
 junit = { module = "junit:junit", version.ref = "junit" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 kxml2 = { module = "net.sf.kxml:kxml2", version.ref = "kxml2" }
+smbj = { module = "com.hierynomus:smbj", version.ref = "smbj" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

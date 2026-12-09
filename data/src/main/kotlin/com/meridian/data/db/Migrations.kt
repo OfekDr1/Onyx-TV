@@ -21,6 +21,13 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+/** Adds the NAS path of an exported recording. Existing recordings were never exported, so they stay empty. */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `recordings` ADD COLUMN `exportedPath` TEXT")
+    }
+}
+
 /** Adds the TMDB and IMDb ids to cached movies and series. Existing rows are filled in as syncs return them. */
 val MIGRATION_2_3 = object : Migration(2, 3) {
     override fun migrate(db: SupportSQLiteDatabase) {

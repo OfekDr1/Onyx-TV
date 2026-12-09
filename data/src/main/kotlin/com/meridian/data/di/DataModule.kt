@@ -4,8 +4,10 @@ import android.content.Context
 import androidx.room.Room
 import com.meridian.data.db.MIGRATION_1_2
 import com.meridian.data.db.MIGRATION_2_3
+import com.meridian.data.db.MIGRATION_3_4
 import com.meridian.data.db.MeridianDatabase
 import com.meridian.data.recording.StreamRecordingEngine
+import com.meridian.data.recording.WorkManagerRecordingExportScheduler
 import com.meridian.data.remote.arr.ArrApi
 import com.meridian.data.remote.jellyfin.AndroidCodecSupport
 import com.meridian.data.remote.jellyfin.CodecSupport
@@ -13,10 +15,12 @@ import com.meridian.data.remote.xtream.XtreamApi
 import com.meridian.data.repository.ChannelRepositoryImpl
 import com.meridian.data.repository.EpgRepositoryImpl
 import com.meridian.data.repository.JellyfinRepositoryImpl
+import com.meridian.data.repository.NasExportRepositoryImpl
 import com.meridian.data.repository.RecordingRepositoryImpl
 import com.meridian.data.repository.SeerrRepositoryImpl
 import com.meridian.data.repository.SeriesRecordingRepositoryImpl
 import com.meridian.data.repository.SourceRepositoryImpl
+import com.meridian.data.repository.UpdateRepositoryImpl
 import com.meridian.data.security.KeystoreSecretCipher
 import com.meridian.data.security.SecretCipher
 import com.meridian.data.settings.AppPreferences
@@ -24,13 +28,16 @@ import com.meridian.data.sync.SyncCoordinator
 import com.meridian.domain.repository.ChannelRepository
 import com.meridian.domain.repository.EpgRepository
 import com.meridian.domain.repository.JellyfinRepository
+import com.meridian.domain.repository.NasExportRepository
 import com.meridian.domain.repository.RecordingEngine
+import com.meridian.domain.repository.RecordingExportScheduler
 import com.meridian.domain.repository.RecordingRepository
 import com.meridian.domain.repository.SeerrRepository
 import com.meridian.domain.repository.SettingsRepository
 import com.meridian.domain.repository.SeriesRecordingRepository
 import com.meridian.domain.repository.SourceRepository
 import com.meridian.domain.repository.SyncRepository
+import com.meridian.domain.repository.UpdateRepository
 import com.meridian.domain.util.AppDispatchers
 import com.meridian.domain.util.WallClock
 import dagger.Binds
@@ -127,7 +134,7 @@ object DataModule {
     @Singleton
     fun database(@ApplicationContext context: Context): MeridianDatabase =
         Room.databaseBuilder(context, MeridianDatabase::class.java, MeridianDatabase.NAME)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .build()
 }
 
@@ -157,4 +164,10 @@ abstract class DataBindings {
     @Binds abstract fun seerr(impl: SeerrRepositoryImpl): SeerrRepository
 
     @Binds abstract fun seriesRecordings(impl: SeriesRecordingRepositoryImpl): SeriesRecordingRepository
+
+    @Binds abstract fun nasExport(impl: NasExportRepositoryImpl): NasExportRepository
+
+    @Binds abstract fun recordingExportScheduler(impl: WorkManagerRecordingExportScheduler): RecordingExportScheduler
+
+    @Binds abstract fun updates(impl: UpdateRepositoryImpl): UpdateRepository
 }

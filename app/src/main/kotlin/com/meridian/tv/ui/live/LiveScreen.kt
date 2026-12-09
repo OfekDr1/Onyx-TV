@@ -68,6 +68,8 @@ import com.meridian.tv.ui.home.HomeActions
 import com.meridian.tv.ui.theme.Dimens
 import com.meridian.tv.ui.theme.Palette
 import com.meridian.tv.ui.theme.Type
+import com.meridian.tv.ui.theme.liteDp
+import com.meridian.tv.ui.theme.liteText
 import com.meridian.tv.ui.util.TimeText
 import com.meridian.tv.ui.util.rememberNow
 
@@ -162,7 +164,7 @@ private fun GroupList(
                         // Browsing the groups previews each one, so there is nothing to confirm.
                         .onFocusChanged { if (it.isFocused) onSelect(group) }
                         .focusMemory("group:${group.encode()}"),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
+                    contentPadding = PaddingValues(horizontal = liteDp(14.dp, 20.dp), vertical = liteDp(11.dp, 18.dp)),
                 ) {
                     when (group) {
                         ChannelGroup.Favorites -> Icon(Icons.Rounded.Star, null, Modifier.size(20.dp))
@@ -171,13 +173,13 @@ private fun GroupList(
                     }
                     Text(
                         channelGroupLabel(group, categories),
-                        style = Type.Label,
+                        style = liteText(Type.Label),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
                     if (group is ChannelGroup.Category) {
-                        Text((counts[group.categoryId] ?: 0).toString(), style = Type.Caption, color = dimContent())
+                        Text((counts[group.categoryId] ?: 0).toString(), style = liteText(Type.Caption), color = dimContent())
                     }
                 }
             }
@@ -204,7 +206,7 @@ private fun ChannelList(
             Column(Modifier.weight(1f)) {
                 Text(
                     channelGroupLabel(state.group, state.categories),
-                    style = Type.Headline,
+                    style = liteText(Type.Headline),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -233,6 +235,7 @@ private fun ChannelList(
                             onClick = { onPlay(channel) },
                             onLongClick = { onToggleFavorite(channel) },
                             color = Palette.Surface.copy(alpha = 0.6f),
+                            contentPadding = PaddingValues(horizontal = liteDp(16.dp, 22.dp), vertical = liteDp(10.dp, 16.dp)),
                             modifier = Modifier
                                 .onFocusChanged { if (it.isFocused) onFocus(channel) }
                                 .focusMemory("channel:${channel.id}"),
@@ -279,7 +282,7 @@ private fun ChannelDetailPane(detail: ChannelDetail?, nowMs: Long, modifier: Mod
         }
         val channel = detail.channel
         ChannelLogo(channel.logoUrl, channel.name, width = 132.dp, height = 88.dp)
-        Text(channel.name, style = Type.Title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(channel.name, style = liteText(Type.Title), maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(stringResource(R.string.channel_number, channel.number), style = Type.Caption, color = Palette.TextDim)
         Spacer(Modifier.height(6.dp))
 
@@ -290,10 +293,10 @@ private fun ChannelDetailPane(detail: ChannelDetail?, nowMs: Long, modifier: Mod
             if (now != null) Text(TimeText.range(now.startMs, now.endMs), style = Type.Caption, color = Palette.TextDim)
         }
         if (now != null) {
-            Text(now.title, style = Type.Title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(now.title, style = liteText(Type.Title), maxLines = 2, overflow = TextOverflow.Ellipsis)
             ProgressLine(now.progressAt(nowMs), Modifier.fillMaxWidth())
             if (!now.description.isNullOrBlank()) {
-                Text(now.description.orEmpty(), style = Type.Caption, color = Palette.TextDim, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                Text(now.description.orEmpty(), style = liteText(Type.Caption), color = Palette.TextDim, maxLines = 6, overflow = TextOverflow.Ellipsis)
             }
         } else {
             Text(stringResource(R.string.epg_no_information), style = Type.Body, color = Palette.TextFaint)
@@ -304,7 +307,7 @@ private fun ChannelDetailPane(detail: ChannelDetail?, nowMs: Long, modifier: Mod
                 Badge(stringResource(R.string.badge_next), Palette.SurfaceBright)
                 Text(TimeText.range(next.startMs, next.endMs), style = Type.Caption, color = Palette.TextDim)
             }
-            Text(next.title, style = Type.Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(next.title, style = liteText(Type.Body), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

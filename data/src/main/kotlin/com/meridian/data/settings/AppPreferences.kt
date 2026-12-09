@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.meridian.data.security.SecretCipher
+import com.meridian.domain.logic.PinRecord
 import com.meridian.domain.model.AppLanguage
 import com.meridian.domain.model.AppSettings
 import com.meridian.domain.model.BufferMode
@@ -18,6 +19,7 @@ import com.meridian.domain.model.ChannelGroup
 import com.meridian.domain.model.JellyfinSession
 import com.meridian.domain.model.KeyAction
 import com.meridian.domain.model.KeyBindings
+import com.meridian.domain.model.NasExportSettings
 import com.meridian.domain.model.RemoteKey
 import com.meridian.domain.model.SeerrSettings
 import com.meridian.domain.model.StartScreen
@@ -81,6 +83,48 @@ class AppPreferences @Inject constructor(
         return SeerrSettings(url, key)
     }
 
+    /** The NAS share recordings are exported to. The password is stored encrypted. */
+    val nasExport: Flow<NasExportSettings> = store.data.map(::readNasExport).distinctUntilChanged()
+
+    suspend fun saveNasExport(settings: NasExportSettings) {
+        store.edit { prefs ->
+            prefs[NAS_ENABLED] = settings.enabled
+            prefs[NAS_HOST] = settings.host.trim()
+            prefs[NAS_SHARE] = settings.share.trim()
+            prefs[NAS_BASE_FOLDER] = settings.baseFolder.trim()
+            prefs[NAS_USERNAME] = settings.username.trim()
+            if (settings.password.isEmpty()) prefs.remove(NAS_PASSWORD) else prefs[NAS_PASSWORD] = cipher.encrypt(settings.password)
+            prefs[NAS_DELETE_LOCAL] = settings.deleteLocalAfterUpload
+        }
+    }
+
+    private fun readNasExport(prefs: Preferences): NasExportSettings = NasExportSettings(
+        enabled = prefs[NAS_ENABLED] ?: false,
+        host = prefs[NAS_HOST].orEmpty(),
+        share = prefs[NAS_SHARE].orEmpty(),
+        baseFolder = prefs[NAS_BASE_FOLDER].orEmpty(),
+        username = prefs[NAS_USERNAME].orEmpty(),
+        password = prefs[NAS_PASSWORD]?.let(cipher::decrypt).orEmpty(),
+        deleteLocalAfterUpload = prefs[NAS_DELETE_LOCAL] ?: false,
+    )
+
+    override suspend fun simpleModePin(): PinRecord? {
+        val prefs = store.data.first()
+        return PinRecord(prefs[SIMPLE_PIN_SALT] ?: return null, prefs[SIMPLE_PIN_HASH] ?: return null)
+    }
+
+    override suspend fun setSimpleModePin(record: PinRecord?) {
+        store.edit { prefs ->
+            if (record == null) {
+                prefs.remove(SIMPLE_PIN_SALT)
+                prefs.remove(SIMPLE_PIN_HASH)
+            } else {
+                prefs[SIMPLE_PIN_SALT] = record.salt
+                prefs[SIMPLE_PIN_HASH] = record.hash
+            }
+        }
+    }
+
     override suspend fun current(): AppSettings = settings.first()
 
     override suspend fun update(transform: (AppSettings) -> AppSettings) {
@@ -102,6 +146,7 @@ class AppPreferences @Inject constructor(
             showLiveClock = prefs[SHOW_CLOCK] ?: false,
             nightMode = prefs[NIGHT_MODE] ?: false,
             recordingLocation = prefs[RECORDING_LOCATION]?.takeIf { it.isNotBlank() },
+            simpleMode = prefs[SIMPLE_MODE] ?: false,
             keys = KeyBindings(keys),
         )
     }
@@ -118,6 +163,7 @@ class AppPreferences @Inject constructor(
         prefs[NIGHT_MODE] = value.nightMode
         val location = value.recordingLocation?.trim()
         if (location.isNullOrEmpty()) prefs.remove(RECORDING_LOCATION) else prefs[RECORDING_LOCATION] = location
+        prefs[SIMPLE_MODE] = value.simpleMode
         val customized = value.keys.customized
         for (key in RemoteKey.entries) {
             val preference = stringPreferencesKey(KEY_PREFIX + key.name)
@@ -233,6 +279,16 @@ class AppPreferences @Inject constructor(
         val SHOW_CLOCK = booleanPreferencesKey("show_live_clock")
         val NIGHT_MODE = booleanPreferencesKey("night_mode")
         val RECORDING_LOCATION = stringPreferencesKey("recording_location")
+        val SIMPLE_MODE = booleanPreferencesKey("simple_viewing_mode")
+        val SIMPLE_PIN_SALT = stringPreferencesKey("simple_viewing_pin_salt")
+        val SIMPLE_PIN_HASH = stringPreferencesKey("simple_viewing_pin_hash")
+        val NAS_ENABLED = booleanPreferencesKey("nas_export_enabled")
+        val NAS_HOST = stringPreferencesKey("nas_export_host")
+        val NAS_SHARE = stringPreferencesKey("nas_export_share")
+        val NAS_BASE_FOLDER = stringPreferencesKey("nas_export_base_folder")
+        val NAS_USERNAME = stringPreferencesKey("nas_export_username")
+        val NAS_PASSWORD = stringPreferencesKey("nas_export_password")
+        val NAS_DELETE_LOCAL = booleanPreferencesKey("nas_export_delete_local")
         const val KEY_PREFIX = "key_"
         const val LAST_CHANNEL_PREFIX = "last_channel_"
         const val LIVE_GROUP_PREFIX = "live_group_"

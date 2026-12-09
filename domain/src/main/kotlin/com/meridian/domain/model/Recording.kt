@@ -20,6 +20,8 @@ data class Recording(
     /** Set for [RecordingStatus.FAILED], and for completed recordings that ended early. */
     val error: RecordingError? = null,
     val createdAtMs: Long = 0,
+    /** Where the recording was copied on the NAS share, once it has been exported. */
+    val exportedPath: String? = null,
 ) {
     val isPlayable: Boolean get() = status == RecordingStatus.COMPLETED && !filePath.isNullOrEmpty()
 }

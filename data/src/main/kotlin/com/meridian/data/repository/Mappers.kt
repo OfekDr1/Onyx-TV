@@ -97,6 +97,7 @@ internal fun RecordingEntity.toDomain() = Recording(
     finishedAtMs = finishedAtMs,
     error = error?.let { runCatching { RecordingError.valueOf(it) }.getOrNull() },
     createdAtMs = createdAtMs,
+    exportedPath = exportedPath,
 )
 
 /**

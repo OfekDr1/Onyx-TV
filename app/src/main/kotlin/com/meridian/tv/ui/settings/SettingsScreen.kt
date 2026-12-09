@@ -48,7 +48,6 @@ import com.meridian.domain.model.IptvSource
 import com.meridian.domain.model.SourceType
 import com.meridian.domain.model.SyncState
 import com.meridian.domain.model.SyncTarget
-import com.meridian.tv.BuildConfig
 import com.meridian.tv.R
 import com.meridian.tv.ui.components.Badge
 import com.meridian.tv.ui.components.ButtonStyle
@@ -86,6 +85,14 @@ fun SettingsScreen(actions: HomeActions, viewModel: SettingsViewModel = hiltView
     val seerrTest by viewModel.seerrTest.collectAsStateWithLifecycle()
     val seerrUsers by viewModel.seerrUserList.collectAsStateWithLifecycle()
     val seerrUserId by viewModel.seerrUserId.collectAsStateWithLifecycle()
+    val nas by viewModel.nas.collectAsStateWithLifecycle()
+    val nasTest by viewModel.nasTest.collectAsStateWithLifecycle()
+    val updates: UpdateViewModel = hiltViewModel()
+    val update by updates.state.collectAsStateWithLifecycle()
+    var nasEditing by remember { mutableStateOf(false) }
+    var enablingSimple by remember { mutableStateOf(false) }
+    var exitingSimple by remember { mutableStateOf(false) }
+    var wrongSimplePin by remember { mutableStateOf(false) }
     LaunchedEffect(seerr != null) {
         if (seerr != null) viewModel.loadSeerrUsers()
     }
@@ -147,16 +154,26 @@ fun SettingsScreen(actions: HomeActions, viewModel: SettingsViewModel = hiltView
                     )
                 }
                 GeneralPanel(settings) { editing = it }
+                SimpleModePanel(settings.simpleMode) {
+                    if (settings.simpleMode) {
+                        wrongSimplePin = false
+                        exitingSimple = true
+                    } else {
+                        enablingSimple = true
+                    }
+                }
                 GuidePanel(settings, cacheCleared) { editing = it }
                 RecordingPanel(settings) { editing = it }
-                Panel(stringResource(R.string.settings_about)) {
-                    Text(
-                        stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
-                        style = Type.Body,
-                        color = Palette.TextDim,
-                        modifier = Modifier.padding(horizontal = 10.dp),
-                    )
-                }
+                NasPanel(
+                    settings = nas,
+                    onAutoExport = viewModel::setNasAutoExport,
+                    onDeleteLocal = viewModel::setNasDeleteLocal,
+                    onEdit = {
+                        viewModel.resetNasTest()
+                        nasEditing = true
+                    },
+                )
+                UpdatePanel(state = update, onCheck = updates::check, onInstall = updates::install)
             }
             Column(
                 modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = Dimens.SafeVertical),
@@ -287,6 +304,39 @@ fun SettingsScreen(actions: HomeActions, viewModel: SettingsViewModel = hiltView
             initial = seerr,
             onSave = viewModel::saveSeerrSettings,
             onDismiss = { seerrEditing = false },
+        )
+    }
+    if (nasEditing) {
+        NasEditDialog(
+            initial = nas,
+            test = nasTest,
+            onTest = viewModel::testNas,
+            onSave = {
+                viewModel.saveNas(it)
+                nasEditing = false
+            },
+            onDismiss = { nasEditing = false },
+        )
+    }
+    if (enablingSimple) {
+        SimpleModeSetupDialog(
+            onConfirm = { pin -> viewModel.enableSimpleMode(pin) { if (it) enablingSimple = false } },
+            onDismiss = { enablingSimple = false },
+        )
+    }
+    if (exitingSimple) {
+        SimpleModeExitDialog(
+            wrongPin = wrongSimplePin,
+            onSubmit = { pin ->
+                viewModel.exitSimpleMode(pin) { left ->
+                    if (left) {
+                        exitingSimple = false
+                    } else {
+                        wrongSimplePin = true
+                    }
+                }
+            },
+            onDismiss = { exitingSimple = false },
         )
     }
     if (confirmDisconnect) {

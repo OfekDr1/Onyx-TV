@@ -7,11 +7,15 @@ import androidx.lifecycle.viewModelScope
 import coil3.SingletonImageLoader
 import com.meridian.domain.model.AppError
 import com.meridian.domain.model.AppLanguage
+import com.meridian.domain.model.AppRelease
 import com.meridian.domain.model.AppSettings
 import com.meridian.domain.model.IptvSource
 import com.meridian.domain.model.JellyfinSession
 import com.meridian.domain.model.KeyAction
 import com.meridian.domain.model.KeyBindings
+import com.meridian.domain.model.NasExportSettings
+import com.meridian.domain.model.NasFailure
+import com.meridian.domain.model.NasOutcome
 import com.meridian.domain.model.Outcome
 import com.meridian.domain.model.RemoteKey
 import com.meridian.domain.model.SeerrSettings
@@ -22,12 +26,20 @@ import com.meridian.domain.model.SourceType
 import com.meridian.domain.model.StorageVolume
 import com.meridian.domain.model.SyncStatus
 import com.meridian.domain.model.SyncTarget
+import com.meridian.domain.model.UpdateCheck
 import com.meridian.domain.repository.SourceRepository
+import com.meridian.domain.usecase.CheckForUpdateUseCase
 import com.meridian.domain.usecase.ConnectJellyfinUseCase
 import com.meridian.domain.usecase.DeleteSourceUseCase
 import com.meridian.domain.usecase.DisconnectJellyfinUseCase
+import com.meridian.domain.usecase.DownloadUpdateUseCase
+import com.meridian.domain.usecase.EnableSimpleModeUseCase
+import com.meridian.domain.usecase.ExitSimpleModeUseCase
 import com.meridian.domain.usecase.ObserveActiveSourceUseCase
 import com.meridian.domain.usecase.ObserveJellyfinSessionUseCase
+import com.meridian.domain.usecase.ObserveNasExportUseCase
+import com.meridian.domain.usecase.SaveNasExportUseCase
+import com.meridian.domain.usecase.TestNasConnectionUseCase
 import com.meridian.domain.usecase.DisconnectSeerrUseCase
 import com.meridian.domain.usecase.ObserveSeerrSettingsUseCase
 import com.meridian.domain.usecase.ObserveSettingsUseCase
@@ -47,7 +59,9 @@ import com.meridian.domain.usecase.SyncSourceUseCase
 import com.meridian.domain.usecase.UpdateSettingsUseCase
 import com.meridian.domain.util.AppDispatchers
 import com.meridian.tv.AppLocale
+import com.meridian.tv.BuildConfig
 import com.meridian.tv.ui.Routes
+import com.meridian.tv.update.UpdateInstaller
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -67,6 +81,17 @@ sealed interface SeerrTestState {
     data object Testing : SeerrTestState
     data class Connected(val version: String?) : SeerrTestState
     data class Failed(val error: AppError) : SeerrTestState
+}
+
+/** The result of the last NAS connection test. */
+sealed interface NasTestState {
+    data object Idle : NasTestState
+
+    data object Testing : NasTestState
+
+    data object Passed : NasTestState
+
+    data class Failed(val reason: NasFailure) : NasTestState
 }
 
 data class SettingsUiState(
@@ -97,6 +122,11 @@ class SettingsViewModel @Inject constructor(
     private val disconnectSeerrUseCase: DisconnectSeerrUseCase,
     private val testSeerrUseCase: TestSeerrConnectionUseCase,
     private val seerrUsers: SeerrUsersUseCase,
+    observeNasExport: ObserveNasExportUseCase,
+    private val saveNasExport: SaveNasExportUseCase,
+    private val testNasConnection: TestNasConnectionUseCase,
+    private val enableSimple: EnableSimpleModeUseCase,
+    private val exitSimple: ExitSimpleModeUseCase,
     private val dispatchers: AppDispatchers,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
@@ -246,6 +276,110 @@ class SettingsViewModel @Inject constructor(
 
     fun disconnect() {
         viewModelScope.launch { disconnectJellyfin() }
+    }
+
+    /** The NAS share that recordings are exported to. */
+    val nas: StateFlow<NasExportSettings> = observeNasExport().stateIn(viewModelScope, SharingStarted.Eagerly, NasExportSettings())
+
+    private val _nasTest = MutableStateFlow<NasTestState>(NasTestState.Idle)
+    val nasTest: StateFlow<NasTestState> = _nasTest.asStateFlow()
+
+    fun saveNas(settings: NasExportSettings) {
+        viewModelScope.launch { saveNasExport(settings) }
+    }
+
+    fun setNasAutoExport(enabled: Boolean) = saveNas(nas.value.copy(enabled = enabled))
+
+    fun setNasDeleteLocal(enabled: Boolean) = saveNas(nas.value.copy(deleteLocalAfterUpload = enabled))
+
+    /** Tests the values on screen, which need not be saved first. */
+    fun testNas(settings: NasExportSettings) {
+        viewModelScope.launch {
+            _nasTest.value = NasTestState.Testing
+            _nasTest.value = when (val outcome = testNasConnection(settings)) {
+                NasOutcome.Done -> NasTestState.Passed
+                is NasOutcome.Failed -> NasTestState.Failed(outcome.reason)
+            }
+        }
+    }
+
+    fun resetNasTest() {
+        _nasTest.value = NasTestState.Idle
+    }
+
+    /** Turns Simple Viewing Mode on, locked with [pin]. [onDone] receives false when the PIN is not four digits. */
+    fun enableSimpleMode(pin: String, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(enableSimple(pin)) }
+    }
+
+    /** Turns Simple Viewing Mode off when [pin] is the one it was locked with. */
+    fun exitSimpleMode(pin: String, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(exitSimple(pin)) }
+    }
+}
+
+/** Where the in-app updater is: checking GitHub, offering a release, downloading its package, or handing it over. */
+sealed interface UpdateUiState {
+    data object Idle : UpdateUiState
+
+    data object Checking : UpdateUiState
+
+    data object UpToDate : UpdateUiState
+
+    data class Available(val release: AppRelease) : UpdateUiState
+
+    data class CheckFailed(val error: AppError) : UpdateUiState
+
+    data class Downloading(val release: AppRelease, val progress: Float?) : UpdateUiState
+
+    data class DownloadFailed(val release: AppRelease, val error: AppError) : UpdateUiState
+
+    data class Opened(val release: AppRelease) : UpdateUiState
+
+    data class InstallBlocked(val release: AppRelease) : UpdateUiState
+}
+
+@HiltViewModel
+class UpdateViewModel @Inject constructor(
+    private val checkForUpdate: CheckForUpdateUseCase,
+    private val downloadUpdate: DownloadUpdateUseCase,
+    @ApplicationContext private val context: Context,
+) : ViewModel() {
+    private val _state = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
+    val state: StateFlow<UpdateUiState> = _state.asStateFlow()
+
+    /** Asks GitHub for the newest release and compares it with the version this build was made from. */
+    fun check() {
+        val current = _state.value
+        if (current == UpdateUiState.Checking || current is UpdateUiState.Downloading) return
+        _state.value = UpdateUiState.Checking
+        viewModelScope.launch {
+            _state.value = when (val result = checkForUpdate(BuildConfig.VERSION_NAME)) {
+                UpdateCheck.UpToDate -> UpdateUiState.UpToDate
+                is UpdateCheck.Available -> UpdateUiState.Available(result.release)
+                is UpdateCheck.Failed -> UpdateUiState.CheckFailed(result.error)
+            }
+        }
+    }
+
+    /** Downloads the package of [release], reporting progress, then opens the system installer on it. */
+    fun install(release: AppRelease) {
+        if (_state.value is UpdateUiState.Downloading) return
+        _state.value = UpdateUiState.Downloading(release, null)
+        viewModelScope.launch {
+            val download = downloadUpdate(release) { progress ->
+                _state.update { if (it is UpdateUiState.Downloading) it.copy(progress = progress) else it }
+            }
+            _state.value = when (download) {
+                is Outcome.Err -> UpdateUiState.DownloadFailed(release, download.error)
+                is Outcome.Ok ->
+                    if (UpdateInstaller.install(context, download.value)) {
+                        UpdateUiState.Opened(release)
+                    } else {
+                        UpdateUiState.InstallBlocked(release)
+                    }
+            }
+        }
     }
 }
 

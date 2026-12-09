@@ -138,7 +138,7 @@ internal val epgOffsetChoices: List<Int> =
     (AppSettings.EPG_OFFSET_RANGE step AppSettings.EPG_OFFSET_STEP_MINUTES).toList()
 
 @Composable
-private fun onOff(enabled: Boolean): String = stringResource(if (enabled) R.string.option_on else R.string.option_off)
+internal fun onOff(enabled: Boolean): String = stringResource(if (enabled) R.string.option_on else R.string.option_off)
 
 @Composable
 private fun epgOffsetText(minutes: Int): String =

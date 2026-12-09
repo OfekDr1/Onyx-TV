@@ -80,6 +80,15 @@ class RecordingRepositoryImpl @Inject constructor(
         deleteFile(path)
     }
 
+    override suspend fun markExported(id: Long, remotePath: String, deleteLocal: Boolean) {
+        val path = dao.get(id)?.filePath
+        dao.markExported(id, remotePath)
+        if (deleteLocal) {
+            deleteFile(path)
+            dao.clearFilePath(id)
+        }
+    }
+
     override suspend fun fileSize(id: Long): Long {
         val path = dao.get(id)?.filePath ?: return 0L
         return withContext(dispatchers.io) { storage.sizeOf(path) }
