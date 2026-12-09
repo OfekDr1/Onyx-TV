@@ -89,8 +89,8 @@ Then point the image links above at the new `.png` files.
   same description (15 characters or more).
 - **Cancel Series** removes the rule and cancels its pending airings. Finished recordings are kept.
 - Recordings are grouped into **Show Folders**, sorted by season, episode and broadcast time.
-- Titles are read from endings such as `- פרק 12`, `עונה 2 פרק 5`, `S02E05`, `E12` and `Ep. 12`, and from a season number
-  at the end of the name (`הפיג'מות 4`). Each show is saved under one canonical title, such as `הפיג'מות עונה 4 פרק 83`.
+- Titles are read from endings such as `- Episode 12`, `Season 2 Episode 5`, `S02E05`, `E12` and `Ep. 12`, and from a season number
+  at the end of the name (`Silver Coast 4`). Each show is saved under one canonical title, such as `Silver Coast S4E83`.
 
 ### 🎬 Jellyfin library
 - Movies and series with artwork, progress, watched marks, trailers, cast and similar titles.
