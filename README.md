@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/OfekDr1/Onyx-TV/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/OfekDr1/Onyx-TV?style=for-the-badge&color=FFB84A&labelColor=05070C"></a>
-  <a href="https://github.com/OfekDr1/Onyx-TV/actions/workflows/release.yml"><img alt="Release workflow" src="https://img.shields.io/github/actions/workflow/status/OfekDr1/Onyx-TV/release.yml?style=for-the-badge&label=release%20build&labelColor=05070C"></a>
+  <a href="https://github.com/OfekDr1/Onyx-TV/actions/workflows/release.yml"><img alt="Release workflow" src="https://img.shields.io/github/actions/workflow/status/OfekDr1/Onyx-TV/release.yml?event=push&style=for-the-badge&label=release%20build&labelColor=05070C"></a>
   <img alt="Android TV, API 24 and up" src="https://img.shields.io/badge/Android%20TV-API%2024%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=05070C">
   <img alt="Kotlin 2.4" src="https://img.shields.io/badge/Kotlin-2.4-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white&labelColor=05070C">
   <img alt="English and Hebrew" src="https://img.shields.io/badge/Languages-EN%20%C2%B7%20HE-FFB84A?style=for-the-badge&labelColor=05070C">
