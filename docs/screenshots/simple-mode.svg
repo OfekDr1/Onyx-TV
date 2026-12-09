@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" role="img" aria-label="Illustration of Simple Viewing Mode">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0B1020"/>
+      <stop offset="1" stop-color="#05070C"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#sky)"/>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif">
+
+    <!-- Reduced rail: Live TV, the guide, and the PIN-protected exit at the bottom -->
+    <rect x="0" y="0" width="72" height="720" fill="#080B13"/>
+    <rect x="18" y="24" width="36" height="36" rx="10" fill="#FFB84A"/>
+    <text x="36" y="50" text-anchor="middle" font-size="22" font-weight="800" fill="#1B1203">O</text>
+    <circle cx="36" cy="132" r="15" fill="#FFB84A"/>
+    <circle cx="36" cy="190" r="15" fill="#1A2130"/>
+    <rect x="22" y="638" width="28" height="22" rx="5" fill="#28324A"/>
+    <path d="M28 638 v-8 a8 8 0 0 1 16 0 v8" fill="none" stroke="#B1B9CA" stroke-width="3"/>
+
+    <!-- Mode badge -->
+    <rect x="980" y="28" width="260" height="36" rx="18" fill="#1A2130" stroke="#FFB84A" stroke-width="1.5"/>
+    <text x="1110" y="52" text-anchor="middle" font-size="16" font-weight="600" fill="#FFB84A">Simple Viewing Mode</text>
+
+    <!-- Heading -->
+    <text x="120" y="110" font-size="46" font-weight="700" fill="#F3F5FA">Live TV</text>
+    <text x="120" y="142" font-size="22" fill="#B1B9CA">Resumes on your last channel</text>
+
+    <!-- Now watching -->
+    <rect x="120" y="170" width="1040" height="250" rx="26" fill="#0F131C"/>
+    <rect x="156" y="206" width="240" height="170" rx="18" fill="#1A2130"/>
+    <text x="276" y="304" text-anchor="middle" font-size="64" font-weight="800" fill="#2C3650">1</text>
+    <text x="430" y="262" font-size="48" font-weight="700" fill="#F3F5FA">Global News</text>
+    <text x="430" y="296" font-size="24" fill="#78829A">Channel 1</text>
+    <text x="430" y="352" font-size="34" font-weight="600" fill="#F3F5FA">Evening Headlines</text>
+    <rect x="430" y="376" width="640" height="10" rx="5" fill="#2C3650"/>
+    <rect x="430" y="376" width="400" height="10" rx="5" fill="#FFB84A"/>
+    <text x="430" y="412" font-size="22" fill="#B1B9CA">20:00 – 21:00</text>
+
+    <!-- Large channel cards -->
+    <rect x="120" y="460" width="330" height="170" rx="22" fill="#0F131C" stroke="#FFFFFF" stroke-width="4"/>
+    <text x="148" y="522" font-size="40" font-weight="800" fill="#FFB84A">2</text>
+    <text x="148" y="572" font-size="30" font-weight="600" fill="#F3F5FA">Sport One</text>
+    <text x="148" y="606" font-size="22" fill="#78829A">Premier League Highlights</text>
+
+    <rect x="475" y="460" width="330" height="170" rx="22" fill="#0F131C"/>
+    <text x="503" y="522" font-size="40" font-weight="800" fill="#FFB84A">3</text>
+    <text x="503" y="572" font-size="30" font-weight="600" fill="#F3F5FA">Cinema HD</text>
+    <text x="503" y="606" font-size="22" fill="#78829A">Feature Film</text>
+
+    <rect x="830" y="460" width="330" height="170" rx="22" fill="#0F131C"/>
+    <text x="858" y="522" font-size="40" font-weight="800" fill="#FFB84A">4</text>
+    <text x="858" y="572" font-size="30" font-weight="600" fill="#F3F5FA">Kids Club</text>
+    <text x="858" y="606" font-size="22" fill="#78829A">Morning Cartoons</text>
+
+    <!-- Hint -->
+    <text x="120" y="676" font-size="22" fill="#78829A">OK to watch · Digit keys to jump · Lock at the bottom of the rail to leave</text>
+  </g>
+</svg>

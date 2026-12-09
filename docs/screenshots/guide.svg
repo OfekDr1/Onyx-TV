@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" role="img" aria-label="Illustration of the programme guide">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0B1020"/>
+      <stop offset="1" stop-color="#05070C"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#sky)"/>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif">
+
+    <!-- Navigation rail -->
+    <rect x="0" y="0" width="72" height="720" fill="#080B13"/>
+    <rect x="18" y="24" width="36" height="36" rx="10" fill="#FFB84A"/>
+    <text x="36" y="50" text-anchor="middle" font-size="22" font-weight="800" fill="#1B1203">O</text>
+    <circle cx="36" cy="132" r="15" fill="#1A2130"/>
+    <circle cx="36" cy="190" r="15" fill="#FFB84A"/>
+    <circle cx="36" cy="248" r="15" fill="#1A2130"/>
+    <circle cx="36" cy="306" r="15" fill="#1A2130"/>
+
+    <!-- Header -->
+    <text x="40" y="74" font-size="34" font-weight="700" fill="#F3F5FA">Guide</text>
+    <text x="40" y="100" font-size="16" fill="#78829A">Wednesday 9 December</text>
+
+    <!-- Time header -->
+    <rect x="260" y="124" width="980" height="46" rx="10" fill="#0F131C"/>
+    <g font-size="16" font-weight="600" fill="#B1B9CA">
+      <text x="272" y="152">20:00</text>
+      <text x="468" y="152">20:30</text>
+      <text x="664" y="152">21:00</text>
+      <text x="860" y="152">21:30</text>
+      <text x="1056" y="152">22:00</text>
+    </g>
+    <text x="40" y="152" font-size="16" font-weight="600" fill="#78829A">Channel</text>
+
+    <!-- Channel names -->
+    <g font-size="17" font-weight="600" fill="#F3F5FA">
+      <rect x="40" y="178" width="210" height="62" rx="10" fill="#0F131C"/>
+      <text x="58" y="214">1 · Global News</text>
+      <rect x="40" y="248" width="210" height="62" rx="10" fill="#0F131C"/>
+      <text x="58" y="284">2 · Sport One</text>
+      <rect x="40" y="318" width="210" height="62" rx="10" fill="#0F131C"/>
+      <text x="58" y="354">3 · Cinema HD</text>
+      <rect x="40" y="388" width="210" height="62" rx="10" fill="#0F131C"/>
+      <text x="58" y="424">4 · Kids Club</text>
+      <rect x="40" y="458" width="210" height="62" rx="10" fill="#0F131C"/>
+      <text x="58" y="494">5 · Nature Now</text>
+      <rect x="40" y="528" width="210" height="62" rx="10" fill="#0F131C"/>
+      <text x="58" y="564">6 · City Life</text>
+    </g>
+
+    <!-- Programme cells: rows at y = 178, 248, 318, 388, 458, 528 -->
+    <g font-size="16" font-weight="600" fill="#F3F5FA">
+      <rect x="260" y="178" width="192" height="62" rx="10" fill="#1A2130"/>
+      <text x="272" y="204">Morning Brief</text>
+      <rect x="456" y="178" width="192" height="62" rx="10" fill="#1A2130"/>
+      <text x="468" y="204">World Report</text>
+      <rect x="652" y="178" width="192" height="62" rx="10" fill="#FFB84A"/>
+      <text x="664" y="204" fill="#1B1203">Evening Headlines</text>
+      <rect x="848" y="178" width="192" height="62" rx="10" fill="#1A2130"/>
+      <text x="860" y="204">Late Edition</text>
+      <rect x="1044" y="178" width="192" height="62" rx="10" fill="#1A2130"/>
+      <text x="1056" y="204">Weather</text>
+
+      <rect x="260" y="248" width="384" height="62" rx="10" fill="#1A2130"/>
+      <text x="272" y="274">Premier League Highlights</text>
+      <rect x="652" y="248" width="384" height="62" rx="10" fill="#1A2130"/>
+      <text x="664" y="274">City v United: Live</text>
+      <rect x="1044" y="248" width="192" height="62" rx="10" fill="#1A2130"/>
+      <text x="1056" y="274">Analysis</text>
+
+      <rect x="260" y="318" width="580" height="62" rx="10" fill="#1A2130"/>
+      <text x="272" y="344">Feature Film</text>
+      <rect x="848" y="318" width="388" height="62" rx="10" fill="#1A2130"/>
+      <text x="860" y="344">Documentary Night</text>
+
+      <rect x="260" y="388" width="192" height="62" rx="10" fill="#1A2130"/>
+      <text x="272" y="414">Morning Cartoons</text>
+      <rect x="456" y="388" width="192" height="62" rx="10" fill="#1A2130"/>
+      <text x="468" y="414">Puzzle Time</text>
+      <rect x="652" y="388" width="384" height="62" rx="10" fill="#1A2130"/>
+      <text x="664" y="414">Animated Adventure</text>
+      <rect x="1044" y="388" width="192" height="62" rx="10" fill="#1A2130"/>
+      <text x="1056" y="414">Bedtime Stories</text>
+
+      <rect x="260" y="458" width="776" height="62" rx="10" fill="#1A2130"/>
+      <text x="272" y="484">Wild Planet</text>
+      <rect x="1044" y="458" width="192" height="62" rx="10" fill="#1A2130"/>
+      <text x="1056" y="484">Ocean Life</text>
+
+      <rect x="260" y="528" width="192" height="62" rx="10" fill="#1A2130"/>
+      <text x="272" y="554">Street Food Tour</text>
+      <rect x="456" y="528" width="580" height="62" rx="10" fill="#1A2130"/>
+      <text x="468" y="554">Cities of the World</text>
+    </g>
+
+    <!-- Time labels inside the highlighted cell -->
+    <text x="664" y="226" font-size="13" fill="#1B1203">20:00 – 21:00</text>
+
+    <!-- Now marker at 21:10 -->
+    <line x1="717" y1="172" x2="717" y2="640" stroke="#FF4B5C" stroke-width="2"/>
+    <text x="717" y="668" text-anchor="middle" font-size="14" font-weight="700" fill="#FF4B5C">NOW</text>
+
+    <!-- Hint -->
+    <text x="40" y="704" font-size="15" fill="#78829A">Left and right scroll through time · OK opens a programme · Hold OK to record</text>
+  </g>
+</svg>

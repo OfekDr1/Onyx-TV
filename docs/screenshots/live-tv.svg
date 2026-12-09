@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" role="img" aria-label="Illustration of the Live TV screen">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0B1020"/>
+      <stop offset="1" stop-color="#05070C"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#sky)"/>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif">
+
+    <!-- Navigation rail -->
+    <rect x="0" y="0" width="72" height="720" fill="#080B13"/>
+    <rect x="18" y="24" width="36" height="36" rx="10" fill="#FFB84A"/>
+    <text x="36" y="50" text-anchor="middle" font-size="22" font-weight="800" fill="#1B1203">O</text>
+    <circle cx="36" cy="132" r="15" fill="#FFB84A"/>
+    <circle cx="36" cy="190" r="15" fill="#1A2130"/>
+    <circle cx="36" cy="248" r="15" fill="#1A2130"/>
+    <circle cx="36" cy="306" r="15" fill="#1A2130"/>
+    <circle cx="36" cy="364" r="15" fill="#1A2130"/>
+    <circle cx="36" cy="422" r="15" fill="#1A2130"/>
+    <circle cx="36" cy="480" r="15" fill="#1A2130"/>
+    <circle cx="36" cy="660" r="15" fill="#1A2130"/>
+
+    <!-- Header -->
+    <text x="112" y="74" font-size="34" font-weight="700" fill="#F3F5FA">Live TV</text>
+    <text x="112" y="100" font-size="16" fill="#78829A">All channels · 642 channels</text>
+
+    <!-- Groups -->
+    <g font-size="17" fill="#B1B9CA">
+      <rect x="104" y="124" width="196" height="40" rx="10" fill="#0F131C"/>
+      <text x="120" y="150">Favourites</text>
+      <rect x="104" y="172" width="196" height="40" rx="10" fill="#0F131C"/>
+      <text x="120" y="198">All</text>
+      <rect x="104" y="220" width="196" height="40" rx="10" fill="#28324A"/>
+      <text x="120" y="246" fill="#F3F5FA" font-weight="600">News</text>
+      <rect x="104" y="268" width="196" height="40" rx="10" fill="#0F131C"/>
+      <text x="120" y="294">Sports</text>
+      <rect x="104" y="316" width="196" height="40" rx="10" fill="#0F131C"/>
+      <text x="120" y="342">Kids</text>
+      <rect x="104" y="364" width="196" height="40" rx="10" fill="#0F131C"/>
+      <text x="120" y="390">Movies</text>
+    </g>
+
+    <!-- Channel list -->
+    <g>
+      <rect x="320" y="124" width="500" height="72" rx="14" fill="#1A2130" stroke="#FFFFFF" stroke-width="3"/>
+      <rect x="320" y="204" width="500" height="72" rx="14" fill="#0F131C"/>
+      <rect x="320" y="284" width="500" height="72" rx="14" fill="#0F131C"/>
+      <rect x="320" y="364" width="500" height="72" rx="14" fill="#0F131C"/>
+      <rect x="320" y="444" width="500" height="72" rx="14" fill="#0F131C"/>
+      <rect x="320" y="524" width="500" height="72" rx="14" fill="#0F131C"/>
+    </g>
+    <g font-size="19" fill="#F3F5FA">
+      <text x="340" y="168" font-size="20" fill="#78829A">1</text>
+      <rect x="380" y="140" width="64" height="40" rx="8" fill="#28324A"/>
+      <text x="462" y="156" font-weight="600">Global News</text>
+      <text x="462" y="178" font-size="15" fill="#78829A">Evening Headlines</text>
+      <rect x="680" y="162" width="120" height="4" rx="2" fill="#2C3650"/>
+      <rect x="680" y="162" width="72" height="4" rx="2" fill="#FFB84A"/>
+
+      <text x="340" y="248" font-size="20" fill="#78829A">2</text>
+      <rect x="380" y="220" width="64" height="40" rx="8" fill="#1A2130"/>
+      <text x="462" y="236" font-weight="600">Sport One</text>
+      <text x="462" y="258" font-size="15" fill="#78829A">Premier League Highlights</text>
+
+      <text x="340" y="328" font-size="20" fill="#78829A">3</text>
+      <rect x="380" y="300" width="64" height="40" rx="8" fill="#1A2130"/>
+      <text x="462" y="316" font-weight="600">Cinema HD</text>
+      <text x="462" y="338" font-size="15" fill="#78829A">Night Feature</text>
+
+      <text x="340" y="408" font-size="20" fill="#78829A">4</text>
+      <rect x="380" y="380" width="64" height="40" rx="8" fill="#1A2130"/>
+      <text x="462" y="396" font-weight="600">Kids Club</text>
+      <text x="462" y="418" font-size="15" fill="#78829A">Morning Cartoons</text>
+
+      <text x="340" y="488" font-size="20" fill="#78829A">5</text>
+      <rect x="380" y="460" width="64" height="40" rx="8" fill="#1A2130"/>
+      <text x="462" y="476" font-weight="600">Nature Now</text>
+      <text x="462" y="498" font-size="15" fill="#78829A">Wild Planet</text>
+
+      <text x="340" y="568" font-size="20" fill="#78829A">6</text>
+      <rect x="380" y="540" width="64" height="40" rx="8" fill="#1A2130"/>
+      <text x="462" y="556" font-weight="600">City Life</text>
+      <text x="462" y="578" font-size="15" fill="#78829A">Street Food Tour</text>
+    </g>
+
+    <!-- Detail pane -->
+    <rect x="860" y="124" width="380" height="540" rx="18" fill="#0F131C"/>
+    <rect x="892" y="152" width="316" height="170" rx="14" fill="#1A2130"/>
+    <text x="1050" y="250" text-anchor="middle" font-size="64" font-weight="800" fill="#2C3650">1</text>
+    <text x="892" y="362" font-size="28" font-weight="700" fill="#F3F5FA">Global News</text>
+    <text x="892" y="390" font-size="16" fill="#78829A">Channel 1</text>
+    <rect x="892" y="414" width="52" height="26" rx="13" fill="#FF4B5C"/>
+    <text x="918" y="432" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">NOW</text>
+    <text x="956" y="432" font-size="15" fill="#B1B9CA">20:00 – 21:00</text>
+    <text x="892" y="470" font-size="22" font-weight="600" fill="#F3F5FA">Evening Headlines</text>
+    <rect x="892" y="486" width="316" height="6" rx="3" fill="#2C3650"/>
+    <rect x="892" y="486" width="190" height="6" rx="3" fill="#FFB84A"/>
+    <rect x="892" y="510" width="300" height="10" rx="5" fill="#1A2130"/>
+    <rect x="892" y="530" width="260" height="10" rx="5" fill="#1A2130"/>
+    <rect x="892" y="550" width="280" height="10" rx="5" fill="#1A2130"/>
+    <rect x="892" y="590" width="52" height="26" rx="13" fill="#28324A"/>
+    <text x="918" y="608" text-anchor="middle" font-size="13" font-weight="700" fill="#F3F5FA">NEXT</text>
+    <text x="956" y="608" font-size="15" fill="#B1B9CA">21:00 – 22:00</text>
+    <text x="892" y="646" font-size="20" fill="#F3F5FA">Late Edition</text>
+
+    <!-- Hint -->
+    <text x="112" y="690" font-size="15" fill="#78829A">OK to play · Hold OK to favourite · Digit keys jump to a channel</text>
+  </g>
+</svg>
