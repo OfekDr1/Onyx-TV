@@ -98,6 +98,7 @@ class RecordingsViewModel @Inject constructor(
     private val scheduleSeriesFromRecording: ScheduleSeriesFromRecordingUseCase,
 ) : ViewModel() {
     val recordings: StateFlow<List<Recording>?> = observeRecordings()
+        .map { list -> list.map { RecordingLibrary.canonicalTitle(it) } }
         .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
     val seriesRules: StateFlow<List<SeriesRecordingRule>> = observeSeriesRules()
@@ -132,18 +133,22 @@ private val statusOrder = listOf(
     RecordingStatus.FAILED,
 )
 
-/** One row of a status section: a single recording, or a Show Folder of several episodes of one show. */
-private sealed interface RecordingEntry {
+/**
+ * One row of a status section: a single recording, or a Show Folder of several episodes of one show. The key carries
+ * the section's status, because the same show can have a folder in more than one section.
+ */
+internal sealed interface RecordingEntry {
+    val status: RecordingStatus
     val key: String
     val sortMs: Long
 
-    data class Single(val recording: Recording) : RecordingEntry {
-        override val key: String get() = "recording:${recording.id}"
+    data class Single(val recording: Recording, override val status: RecordingStatus) : RecordingEntry {
+        override val key: String get() = "rec:${status.name}:${recording.id}"
         override val sortMs: Long get() = recording.startMs
     }
 
-    data class Folder(val group: ShowGroup) : RecordingEntry {
-        override val key: String get() = "folder:${group.key}"
+    data class Folder(val group: ShowGroup, override val status: RecordingStatus) : RecordingEntry {
+        override val key: String get() = "folder:${status.name}:${group.key}"
         override val sortMs: Long get() = group.latest.startMs
     }
 }
@@ -152,18 +157,25 @@ private sealed interface RecordingEntry {
 private data class OpenFolder(val status: RecordingStatus, val show: String)
 
 /** Shows of two or more episodes become folders; a lone recording stays a row of its own. */
-private fun entriesOf(recordings: List<Recording>): List<RecordingEntry> =
+private fun entriesOf(status: RecordingStatus, recordings: List<Recording>): List<RecordingEntry> =
     RecordingLibrary.groupByShow(recordings).flatMap { group ->
         if (group.episodes.size > 1) {
-            listOf(RecordingEntry.Folder(group))
+            listOf(RecordingEntry.Folder(group, status))
         } else {
-            group.episodes.map { RecordingEntry.Single(it.recording) }
+            group.episodes.map { RecordingEntry.Single(it.recording, status) }
         }
     }
 
 /** Scheduled recordings come soonest first; everything else, the most recent first. */
 private fun sortEntries(status: RecordingStatus, entries: List<RecordingEntry>): List<RecordingEntry> =
     if (status == RecordingStatus.SCHEDULED) entries.sortedBy { it.sortMs } else entries.sortedByDescending { it.sortMs }
+
+/** The non-empty status sections of the list, in display order, each with its rows already sorted. */
+internal fun recordingSections(recordings: List<Recording>): List<Pair<RecordingStatus, List<RecordingEntry>>> =
+    statusOrder.mapNotNull { status ->
+        val items = recordings.filter { it.status == status }
+        if (items.isEmpty()) null else status to sortEntries(status, entriesOf(status, items))
+    }
 
 @Composable
 fun RecordingsScreen(actions: HomeActions, viewModel: RecordingsViewModel = hiltViewModel()) {
@@ -176,13 +188,7 @@ fun RecordingsScreen(actions: HomeActions, viewModel: RecordingsViewModel = hilt
     var confirmingRuleId by remember { mutableStateOf<Long?>(null) }
     val list = recordings
 
-    val sections = remember(list) {
-        val all = list.orEmpty()
-        statusOrder.mapNotNull { status ->
-            val items = all.filter { it.status == status }
-            if (items.isEmpty()) null else status to sortEntries(status, entriesOf(items))
-        }
-    }
+    val sections = remember(list) { recordingSections(list.orEmpty()) }
     val folderGroup = remember(list, openFolder) {
         openFolder?.let { open ->
             list?.let { all -> RecordingLibrary.groupByShow(all.filter { it.status == open.status }).firstOrNull { it.key == open.show } }
@@ -245,7 +251,7 @@ fun RecordingsScreen(actions: HomeActions, viewModel: RecordingsViewModel = hilt
                             is RecordingEntry.Single -> RecordingRow(
                                 entry.recording,
                                 { selectedId = entry.recording.id },
-                                Modifier.focusMemory("recording:${entry.recording.id}"),
+                                Modifier.focusMemory(entry.key),
                             )
                             is RecordingEntry.Folder -> ShowFolderRow(
                                 entry.group,

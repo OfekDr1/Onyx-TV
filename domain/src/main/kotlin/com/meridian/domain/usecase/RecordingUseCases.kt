@@ -1,6 +1,7 @@
 package com.meridian.domain.usecase
 
 import com.meridian.domain.logic.RecordingPlanner
+import com.meridian.domain.logic.formatRecordingTitle
 import com.meridian.domain.model.Channel
 import com.meridian.domain.model.EpgProgram
 import com.meridian.domain.model.Recording
@@ -61,7 +62,7 @@ class ScheduleProgramRecordingUseCase @Inject constructor(
         val recording = recordings.create(
             RecordingRequest(
                 channel = channel,
-                title = program.title.ifBlank { channel.name },
+                title = formatRecordingTitle(program.title, program.description).ifBlank { channel.name },
                 description = program.description,
                 startMs = program.startMs,
                 endMs = program.endMs,
@@ -87,7 +88,7 @@ class StartInstantRecordingUseCase @Inject constructor(
         val recording = recordings.create(
             RecordingRequest(
                 channel = channel,
-                title = airing?.title?.takeIf { it.isNotBlank() } ?: channel.name,
+                title = airing?.takeIf { it.title.isNotBlank() }?.let { formatRecordingTitle(it.title, it.description) } ?: channel.name,
                 description = airing?.description,
                 startMs = window.startMs,
                 endMs = window.endMs,

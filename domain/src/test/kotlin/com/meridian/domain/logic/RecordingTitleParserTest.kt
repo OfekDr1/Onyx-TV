@@ -4,7 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class RecordingTitleParserTest {
-    private fun parsed(show: String, season: Int, episode: Int) = ParsedRecordingTitle(show, season, episode)
+    private fun parsed(show: String, season: Int, episode: Int, name: String = "") = ParsedRecordingTitle(show, season, episode, name)
 
     @Test
     fun hebrewEpisodeEndingsAreStripped() {
@@ -49,5 +49,70 @@ class RecordingTitleParserTest {
     @Test
     fun keysIgnoreCaseAndSpacing() {
         assertEquals("show name", RecordingTitleParser.key("  Show   NAME "))
+    }
+
+    @Test
+    fun aSeasonWithoutAnEpisodeIsRead() {
+        assertEquals(parsed("חדשות הערב", 2, 0), RecordingTitleParser.parse("חדשות הערב עונה 2"))
+        assertEquals(parsed("Show Name", 3, 0), RecordingTitleParser.parse("Show Name Season 3"))
+        assertEquals(parsed("Show Name", 2, 0), RecordingTitleParser.parse("Show Name S2"))
+    }
+
+    @Test
+    fun aStandaloneSeasonAtTheEndOfTheNameIsTheSeason() {
+        assertEquals(parsed("הפיג'מות", 4, 0), RecordingTitleParser.parse("הפיג'מות 4"))
+        assertEquals(parsed("מפלצות קטנות", 1, 0), RecordingTitleParser.parse("מפלצות קטנות 1"))
+        assertEquals(parsed("מועדון לילה", 5, 0), RecordingTitleParser.parse("מועדון לילה 5"))
+        assertEquals(parsed("Show", 30, 0), RecordingTitleParser.parse("Show 30"))
+        assertEquals(parsed("Show 31", 0, 0), RecordingTitleParser.parse("Show 31"))
+    }
+
+    @Test
+    fun yearsAreNeverSeasons() {
+        assertEquals(parsed("Show 1984", 0, 0), RecordingTitleParser.parse("Show 1984"))
+        assertEquals(parsed("Show 2026", 0, 0), RecordingTitleParser.parse("Show 2026"))
+    }
+
+    @Test
+    fun anExplicitSeasonWinsOverAStandaloneNumber() {
+        assertEquals(parsed("Show 7", 2, 0), RecordingTitleParser.parse("Show 7 Season 2"))
+    }
+
+    @Test
+    fun aDashedEpisodeNameIsTheEpisodeName() {
+        assertEquals(parsed("מפלצות קטנות", 1, 0, "טלוויזיה"), RecordingTitleParser.parse("מפלצות קטנות 1 - טלוויזיה"))
+        assertEquals(parsed("Dr. House", 0, 0, "Love Hurts"), RecordingTitleParser.parse("Dr. House – Love Hurts"))
+        assertEquals(parsed("Show", 1, 2, "Pilot"), RecordingTitleParser.parse("Show - Pilot - S01E02"))
+    }
+
+    @Test
+    fun theEpisodeNumberComesFromTheDescriptionWhenTheTitleHasNone() {
+        assertEquals(
+            parsed("הפיג'מות", 4, 83, "ווקמן מהגיהנום"),
+            RecordingTitleParser.parse("הפיג'מות 4", "83. ווקמן מהגיהנום: תיאור הפרק"),
+        )
+    }
+
+    @Test
+    fun theTitlesEpisodeNumberWinsOverTheDescription() {
+        assertEquals(parsed("הפיג'מות", 4, 5), RecordingTitleParser.parse("הפיג'מות 4 פרק 5", "83. ווקמן מהגיהנום: תיאור הפרק"))
+    }
+
+    @Test
+    fun aDescriptionGivesNoNameWithoutAColonOrWithALongOne() {
+        assertEquals(parsed("הפיג'מות", 4, 83), RecordingTitleParser.parse("הפיג'מות 4", "83. ווקמן מהגיהנום בלי נקודתיים"))
+        assertEquals(parsed("הפיג'מות", 4, 83), RecordingTitleParser.parse("הפיג'מות 4", "83. ${"א".repeat(61)}: תיאור"))
+    }
+
+    @Test
+    fun aDescriptionNumberNeedsADotAndASpace() {
+        assertEquals(parsed("Show", 0, 0), RecordingTitleParser.parse("Show", "1984. A year in review"))
+        assertEquals(parsed("Show", 0, 0), RecordingTitleParser.parse("Show", "12.5 ratings"))
+    }
+
+    @Test
+    fun showKeysIgnoreTheSeasonAndEpisodeDetails() {
+        assertEquals("news show", RecordingTitleParser.showKey("News Show S01E02"))
+        assertEquals("הפיג'מות", RecordingTitleParser.showKey("הפיג'מות עונה 5 פרק 1", "1. ..."))
     }
 }

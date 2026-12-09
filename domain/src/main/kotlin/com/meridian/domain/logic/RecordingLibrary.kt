@@ -28,15 +28,22 @@ object RecordingLibrary {
     )
 
     /** The lowercase show key a recording is grouped under, and a series rule is matched by. */
-    fun showKey(recording: Recording): String = RecordingTitleParser.parse(recording.title).normalizedShowTitle.lowercase()
+    fun showKey(recording: Recording): String = RecordingTitleParser.showKey(recording.title, recording.description)
 
-    /** Groups recordings whose titles name the same show. Groups are ordered as the input first meets them. */
+    /** The recording with its title in the canonical form, so titles saved in an older form read the same. */
+    fun canonicalTitle(recording: Recording): Recording =
+        recording.copy(title = formatRecordingTitle(recording.title, recording.description))
+
+    /**
+     * Groups recordings whose titles name the same show, by its base name, so every season of a show shares one folder.
+     * Groups are ordered as the input first meets them.
+     */
     fun groupByShow(recordings: List<Recording>): List<ShowGroup> {
-        val parsed = recordings.map { it to RecordingTitleParser.parse(it.title) }
-        return parsed.groupBy { it.second.normalizedShowTitle.lowercase() }.map { (key, members) ->
+        val parsed = recordings.map { it to RecordingTitleParser.parse(it.title, it.description) }
+        return parsed.groupBy { it.second.baseShowTitle.lowercase() }.map { (key, members) ->
             ShowGroup(
                 key = key,
-                title = members.maxBy { it.first.startMs }.second.normalizedShowTitle,
+                title = members.maxBy { it.first.startMs }.second.baseShowTitle,
                 episodes = members.map { (recording, title) ->
                     RecordingEpisode(recording, title.seasonNumber, title.episodeNumber)
                 }.sortedWith(broadcastOrder),

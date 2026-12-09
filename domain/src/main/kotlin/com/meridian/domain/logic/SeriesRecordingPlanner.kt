@@ -9,16 +9,20 @@ import com.meridian.domain.model.SeriesRecordingRule
 /** A guide programme and the channel that airs it. */
 data class AiringProgram(val channel: Channel, val program: EpgProgram)
 
-object SeriesRecordingPlanner {
-    private const val DAY_MS = 86_400_000L
+private const val MIN_DESCRIPTION_LENGTH = 15
 
+object SeriesRecordingPlanner {
     /**
      * The airings of a rule's show to schedule now. [candidates] are guide programmes; [existing] are recordings already
      * scheduled, under way or finished. Failed recordings do not count, so a failed episode can be tried again.
      *
-     * An airing is skipped when its episode is already taken, or when the same channel and start time are. An episode
-     * is identified by its season and episode numbers. Without numbers it is identified by its title and air day, so a
-     * daily show without numbers still records each day. Within one pass, the earliest airing of an episode wins.
+     * An airing is skipped when a recording or timer already covers it:
+     * - the same channel and start time, whatever the show;
+     * - the same season and episode number, when the airing has an episode number;
+     * - the same season and episode name, when the airing has an episode name;
+     * - the same description, when the airing has neither a number nor a name and its description is at least 15
+     *   characters long.
+     * The last three only count recordings of this show. Within one pass, the earliest airing of an episode wins.
      */
     fun plan(
         rule: SeriesRecordingRule,
@@ -26,14 +30,14 @@ object SeriesRecordingPlanner {
         existing: List<Recording>,
         nowMs: Long,
     ): List<AiringProgram> {
-        val taken = HashSet<String>()
+        val taken = TakenAirings()
         for (recording in existing) {
             if (recording.status == RecordingStatus.FAILED) continue
-            val parsed = RecordingTitleParser.parse(recording.title)
-            if (parsed.normalizedShowTitle.lowercase() == rule.normalizedShowTitle) {
-                taken += episodeKey(parsed.seasonNumber, parsed.episodeNumber, recording.title, recording.startMs)
+            taken.slots += slotKey(recording.channelId, recording.startMs)
+            val parsed = RecordingTitleParser.parse(recording.title, recording.description)
+            if (RecordingTitleParser.key(parsed.baseShowTitle) == rule.normalizedShowTitle) {
+                taken.add(parsed, recording.description)
             }
-            taken += slotKey(recording.channelId, recording.startMs)
         }
 
         val picks = ArrayList<AiringProgram>()
@@ -41,23 +45,48 @@ object SeriesRecordingPlanner {
             val program = candidate.program
             if (!RecordingPlanner.canRecord(program, nowMs)) continue
             if (rule.channelId != null && candidate.channel.id != rule.channelId) continue
-            val parsed = RecordingTitleParser.parse(program.title)
-            if (parsed.normalizedShowTitle.lowercase() != rule.normalizedShowTitle) continue
+            val parsed = RecordingTitleParser.parse(program.title, program.description)
+            if (RecordingTitleParser.key(parsed.baseShowTitle) != rule.normalizedShowTitle) continue
 
-            val episode = episodeKey(parsed.seasonNumber, parsed.episodeNumber, program.title, program.startMs)
             val slot = slotKey(candidate.channel.id, program.startMs)
-            if (episode in taken || slot in taken) continue
-            taken += episode
-            taken += slot
+            if (slot in taken.slots || taken.covers(parsed, program.description)) continue
+            taken.slots += slot
+            taken.add(parsed, program.description)
             picks += candidate
         }
         return picks
     }
 
-    private fun episodeKey(season: Int, episode: Int, title: String, startMs: Long): String = when {
-        season > 0 || episode > 0 -> "episode:$season:$episode"
-        else -> "title:${RecordingTitleParser.key(title)}@${startMs / DAY_MS}"
+    private fun slotKey(channelId: String, startMs: Long): String = "$channelId@$startMs"
+}
+
+/** The airings already taken for a show, kept under each tier they can be matched by. */
+private class TakenAirings {
+    val slots = HashSet<String>()
+    private val episodes = HashSet<String>()
+    private val subtitles = HashSet<String>()
+    private val descriptions = HashSet<String>()
+
+    fun add(title: ParsedRecordingTitle, description: String?) {
+        episodeKey(title)?.let(episodes::add)
+        subtitleKey(title)?.let(subtitles::add)
+        descriptionKey(description)?.let(descriptions::add)
     }
 
-    private fun slotKey(channelId: String, startMs: Long): String = "slot:$channelId@$startMs"
+    /** Whether an airing repeats one already taken, judged only by the tiers it has the details for. */
+    fun covers(title: ParsedRecordingTitle, description: String?): Boolean {
+        val numberless = title.episodeNumber == 0 && title.episodeSubtitle.isBlank()
+        return episodeKey(title)?.let { it in episodes } == true ||
+            subtitleKey(title)?.let { it in subtitles } == true ||
+            (numberless && descriptionKey(description)?.let { it in descriptions } == true)
+    }
+
+    private fun episodeKey(title: ParsedRecordingTitle): String? =
+        if (title.episodeNumber > 0) "${title.seasonNumber}:${title.episodeNumber}" else null
+
+    private fun subtitleKey(title: ParsedRecordingTitle): String? =
+        title.episodeSubtitle.takeIf { it.isNotBlank() }?.let { "${title.seasonNumber}:${RecordingTitleParser.key(it)}" }
+
+    private fun descriptionKey(description: String?): String? =
+        description?.let { RecordingTitleParser.key(it) }?.takeIf { it.length >= MIN_DESCRIPTION_LENGTH }
 }

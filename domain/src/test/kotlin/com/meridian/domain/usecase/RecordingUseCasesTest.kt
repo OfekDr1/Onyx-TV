@@ -37,8 +37,8 @@ class RecordingUseCasesTest {
     private val run = RunRecordingUseCase(recordings, channels, engine, clock)
     private val recover = RecoverRecordingsUseCase(recordings, scheduler, clock)
 
-    private fun program(startMin: Long, endMin: Long, title: String = "Evening News") =
-        EpgProgram(1, 1, "news", title, "Headlines", now + startMin * minute, now + endMin * minute)
+    private fun program(startMin: Long, endMin: Long, title: String = "Evening News", description: String? = "Headlines") =
+        EpgProgram(1, 1, "news", title, description, now + startMin * minute, now + endMin * minute)
 
     private fun stored(id: Long, status: RecordingStatus, startMin: Long, endMin: Long) = Recording(
         id = id,
@@ -97,6 +97,23 @@ class RecordingUseCasesTest {
         assertEquals(now, recording.startMs)
         assertEquals(airing.endMs, recording.endMs)
         assertEquals(listOf(recording.id), scheduler.scheduled)
+    }
+
+    @Test
+    fun `a scheduled episode is saved under its canonical title`() = runTest {
+        val result = assertIs<ScheduleRecordingResult.Scheduled>(
+            schedule(channel, program(30, 90, title = "הפיג'מות 4", description = "83. ווקמן מהגיהנום: ...")),
+        )
+
+        assertEquals("הפיג'מות עונה 4 פרק 83", result.recording.title)
+    }
+
+    @Test
+    fun `an instant recording is saved under the canonical title of the airing`() = runTest {
+        val airing = program(-20, 40, title = "הפיג'מות 4", description = "83. ווקמן מהגיהנום: ...")
+        val start = StartInstantRecordingUseCase(recordings, FakeEpgRepository(listOf(airing)), scheduler, clock)
+
+        assertEquals("הפיג'מות עונה 4 פרק 83", start(channel).title)
     }
 
     @Test

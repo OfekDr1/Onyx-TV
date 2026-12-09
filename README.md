@@ -14,13 +14,15 @@ also known internally as MeridianTV. Its package is `com.meridian.tv`, which kee
 
 ### Smart Series DVR
 - **Record Series:** on any upcoming or airing programme, one press sets a rule for the whole show.
-- Every guide sync schedules the new airings of each rule. An episode already recorded or already scheduled is skipped,
-  and so is a repeat on another channel. Episodes are matched by season and episode number, with the air day as a
-  fallback for shows without numbers.
+- Every guide sync schedules the new airings of each rule. An airing is skipped when it is already recorded or scheduled:
+  on the same channel and start time, with the same season and episode number, with the same episode name, or, for airings
+  with neither, with the same description (15 characters or more).
 - **Cancel Series** on the Recordings screen removes the rule and cancels its pending airings. Finished recordings are kept.
 - Recordings of one show are grouped into **Show Folders**, with an episode count and the latest recording date.
   Episodes inside a folder are sorted by season, episode and broadcast time.
-- Show titles are read from endings such as `- פרק 12`, `עונה 2 פרק 5`, `S02E05`, `E12` and `Ep. 12`.
+- Show titles are read from endings such as `- פרק 12`, `עונה 2 פרק 5`, `S02E05`, `E12` and `Ep. 12`, from a season
+  number at the end of the name (`הפיג'מות 4`), and from the episode number and name at the start of the guide description.
+  Recordings are saved under one canonical title, such as `הפיג'מות עונה 4 פרק 83`.
 
 ### Jellyfin VOD
 - Movies and series with artwork, progress, watched marks, trailers, cast and similar titles.

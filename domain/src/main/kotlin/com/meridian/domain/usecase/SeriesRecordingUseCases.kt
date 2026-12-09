@@ -26,7 +26,7 @@ class GetSeriesRecordingRulesUseCase @Inject constructor(private val rules: Seri
 /** The series rule a guide programme's show is recorded under, if there is one. */
 class FindSeriesRecordingRuleUseCase @Inject constructor(private val rules: SeriesRecordingRepository) {
     suspend operator fun invoke(program: EpgProgram): SeriesRecordingRule? =
-        rules.findRule(RecordingTitleParser.parse(program.title).normalizedShowTitle.lowercase())
+        rules.findRule(RecordingTitleParser.showKey(program.title, program.description))
 }
 
 sealed interface ScheduleSeriesResult {
@@ -47,15 +47,15 @@ class ScheduleSeriesRecordingUseCase @Inject constructor(
     private val clock: WallClock,
 ) {
     suspend operator fun invoke(channel: Channel, program: EpgProgram): ScheduleSeriesResult {
-        val parsed = RecordingTitleParser.parse(program.title)
-        if (program.title.isBlank() || parsed.normalizedShowTitle.isBlank()) return ScheduleSeriesResult.Untitled
-        val key = parsed.normalizedShowTitle.lowercase()
+        val parsed = RecordingTitleParser.parse(program.title, program.description)
+        if (program.title.isBlank() || parsed.baseShowTitle.isBlank()) return ScheduleSeriesResult.Untitled
+        val key = parsed.baseShowTitle.lowercase()
         rules.findRule(key)?.let { return ScheduleSeriesResult.AlreadyRecording(it) }
         val rule = rules.add(
             SeriesRecordingRule(
                 id = 0,
                 normalizedShowTitle = key,
-                displayTitle = parsed.normalizedShowTitle,
+                displayTitle = parsed.baseShowTitle,
                 channelId = channel.id,
                 createdAtMs = clock.now(),
             ),
@@ -75,15 +75,15 @@ class ScheduleSeriesFromRecordingUseCase @Inject constructor(
     private val clock: WallClock,
 ) {
     suspend operator fun invoke(recording: Recording): ScheduleSeriesResult {
-        val parsed = RecordingTitleParser.parse(recording.title)
-        if (recording.title.isBlank() || parsed.normalizedShowTitle.isBlank()) return ScheduleSeriesResult.Untitled
-        val key = parsed.normalizedShowTitle.lowercase()
+        val parsed = RecordingTitleParser.parse(recording.title, recording.description)
+        if (recording.title.isBlank() || parsed.baseShowTitle.isBlank()) return ScheduleSeriesResult.Untitled
+        val key = parsed.baseShowTitle.lowercase()
         rules.findRule(key)?.let { return ScheduleSeriesResult.AlreadyRecording(it) }
         val rule = rules.add(
             SeriesRecordingRule(
                 id = 0,
                 normalizedShowTitle = key,
-                displayTitle = parsed.normalizedShowTitle,
+                displayTitle = parsed.baseShowTitle,
                 channelId = recording.channelId,
                 createdAtMs = clock.now(),
             ),
@@ -106,7 +106,7 @@ class CancelSeriesRecordingUseCase @Inject constructor(
         val now = clock.now()
         for (recording in recordings.pending()) {
             if (recording.status != RecordingStatus.SCHEDULED || recording.endMs <= now) continue
-            if (RecordingTitleParser.key(RecordingTitleParser.parse(recording.title).normalizedShowTitle) != rule.normalizedShowTitle) continue
+            if (RecordingTitleParser.showKey(recording.title, recording.description) != rule.normalizedShowTitle) continue
             scheduler.cancel(recording.id)
             recordings.delete(recording.id)
         }

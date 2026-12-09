@@ -19,7 +19,8 @@ class SeriesRecordingUseCasesTest {
 
     private val channel = Channel(id = "a", sourceId = 1, number = 1, name = "Channel A", epgChannelId = "a.tv")
 
-    private fun program(title: String, startMs: Long) = EpgProgram(startMs, 1, "a.tv", title, null, startMs, startMs + hour)
+    private fun program(title: String, startMs: Long, description: String? = null) =
+        EpgProgram(startMs, 1, "a.tv", title, description, startMs, startMs + hour)
 
     private fun recording(id: Long, title: String, startMs: Long, status: RecordingStatus) = Recording(
         id = id,
@@ -122,5 +123,29 @@ class SeriesRecordingUseCasesTest {
         assertTrue(h.rules.rules().isEmpty())
         assertEquals(listOf(1L, 3L), h.scheduler.cancelled)
         assertEquals(listOf(2L, 4L), h.recordings.rows.keys.toList())
+    }
+
+    @Test
+    fun aSeriesIsNamedByItsShowWhateverSeasonStartedIt() = runTest {
+        val h = Harness(emptyList())
+
+        val result = assertIs<ScheduleSeriesResult.Scheduled>(
+            h.schedule(channel, program("הפיג'מות 4", now + hour, "83. ווקמן מהגיהנום: ...")),
+        )
+
+        assertEquals("הפיג'מות", result.rule.normalizedShowTitle)
+        assertEquals("הפיג'מות", result.rule.displayTitle)
+        assertIs<ScheduleSeriesResult.AlreadyRecording>(h.schedule(channel, program("הפיג'מות עונה 5 פרק 1", now + 2 * hour)))
+        assertEquals(1, h.rules.rules().size)
+    }
+
+    @Test
+    fun aRerunOfTheGuideSchedulesAnEpisodeOnlyOnce() = runTest {
+        val h = Harness(listOf(program("הפיג'מות 4", now + hour, "83. ווקמן מהגיהנום: ...")))
+        h.rules.add(SeriesRecordingRule(0, "הפיג'מות", "הפיג'מות", channelId = null, createdAtMs = now))
+
+        assertEquals(1, h.apply(sourceId = 1))
+        assertEquals(0, h.apply(sourceId = 1))
+        assertEquals(listOf("הפיג'מות עונה 4 פרק 83"), h.recordings.rows.values.map { it.title })
     }
 }

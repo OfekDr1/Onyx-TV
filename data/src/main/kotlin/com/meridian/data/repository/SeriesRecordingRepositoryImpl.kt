@@ -16,14 +16,14 @@ class SeriesRecordingRepositoryImpl @Inject constructor(
     private val dao = database.seriesRecordingDao()
 
     override fun observeRules(): Flow<List<SeriesRecordingRule>> =
-        dao.observeAll().map { rows -> rows.map { it.toDomain() } }
+        dao.observeAll().map { rows -> rows.toSeriesRules() }
 
-    override suspend fun rules(): List<SeriesRecordingRule> = dao.all().map { it.toDomain() }
+    override suspend fun rules(): List<SeriesRecordingRule> = dao.all().toSeriesRules()
 
     override suspend fun get(id: Long): SeriesRecordingRule? = dao.get(id)?.toDomain()
 
     override suspend fun findRule(normalizedShowTitle: String): SeriesRecordingRule? =
-        dao.findByTitle(normalizedShowTitle)?.toDomain()
+        dao.all().toSeriesRules().firstOrNull { it.normalizedShowTitle == normalizedShowTitle }
 
     override suspend fun add(rule: SeriesRecordingRule): SeriesRecordingRule {
         val entity = SeriesRecordingRuleEntity(
@@ -35,13 +35,12 @@ class SeriesRecordingRepositoryImpl @Inject constructor(
         return entity.copy(id = dao.insert(entity)).toDomain()
     }
 
-    override suspend fun delete(id: Long) = dao.delete(id)
-
-    private fun SeriesRecordingRuleEntity.toDomain() = SeriesRecordingRule(
-        id = id,
-        normalizedShowTitle = normalizedShowTitle,
-        displayTitle = displayTitle,
-        channelId = channelId,
-        createdAtMs = createdAtMs,
-    )
+    /** Removes the show's rule, and any copy of it that was saved under an older name of the same show. */
+    override suspend fun delete(id: Long) {
+        val rows = dao.all()
+        val show = rows.firstOrNull { it.id == id }?.toDomain()?.normalizedShowTitle ?: return
+        for (row in rows) {
+            if (row.toDomain().normalizedShowTitle == show) dao.delete(row.id)
+        }
+    }
 }

@@ -4,9 +4,11 @@ import com.meridian.data.db.CategoryRow
 import com.meridian.data.db.ChannelRow
 import com.meridian.data.db.EpgProgramEntity
 import com.meridian.data.db.RecordingEntity
+import com.meridian.data.db.SeriesRecordingRuleEntity
 import com.meridian.data.db.SourceEntity
 import com.meridian.data.remote.xtream.XtreamAccount
 import com.meridian.data.security.SecretCipher
+import com.meridian.domain.logic.RecordingTitleParser
 import com.meridian.domain.model.CatchupSpec
 import com.meridian.domain.model.Channel
 import com.meridian.domain.model.ChannelCategory
@@ -15,6 +17,7 @@ import com.meridian.domain.model.IptvSource
 import com.meridian.domain.model.Recording
 import com.meridian.domain.model.RecordingError
 import com.meridian.domain.model.RecordingStatus
+import com.meridian.domain.model.SeriesRecordingRule
 import com.meridian.domain.model.SourceType
 
 internal fun SourceEntity.toDomain(cipher: SecretCipher) = IptvSource(
@@ -95,6 +98,30 @@ internal fun RecordingEntity.toDomain() = Recording(
     error = error?.let { runCatching { RecordingError.valueOf(it) }.getOrNull() },
     createdAtMs = createdAtMs,
 )
+
+/**
+ * A stored series rule under its show's name. Rules saved before the season was split off the name kept it in the stored
+ * name, so a name that carries a season or episode number reads back as the show it belongs to. Other names are kept.
+ */
+internal fun SeriesRecordingRuleEntity.toDomain(): SeriesRecordingRule {
+    val parsed = RecordingTitleParser.parse(displayTitle)
+    val show = if (parsed.seasonNumber > 0 || parsed.episodeNumber > 0) {
+        parsed.baseShowTitle
+    } else {
+        RecordingTitleParser.clean(displayTitle)
+    }
+    return SeriesRecordingRule(
+        id = id,
+        normalizedShowTitle = RecordingTitleParser.key(show),
+        displayTitle = show,
+        channelId = channelId,
+        createdAtMs = createdAtMs,
+    )
+}
+
+/** The series rules as the app uses them: one per show, the earliest saved, in the order they were saved. */
+internal fun List<SeriesRecordingRuleEntity>.toSeriesRules(): List<SeriesRecordingRule> =
+    map { it.toDomain() }.distinctBy { it.normalizedShowTitle }
 
 /** FNV-1a, used to derive channel and category ids that stay the same from one sync to the next. */
 internal fun stableHash(value: String): String {
