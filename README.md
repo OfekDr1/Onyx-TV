@@ -7,7 +7,7 @@
   <a href="https://github.com/OfekDr1/Onyx-TV/actions/workflows/release.yml"><img alt="Release workflow" src="https://img.shields.io/github/actions/workflow/status/OfekDr1/Onyx-TV/release.yml?event=push&style=for-the-badge&label=release%20build&labelColor=05070C"></a>
   <img alt="Android TV, API 24 and up" src="https://img.shields.io/badge/Android%20TV-API%2024%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=05070C">
   <img alt="Kotlin 2.4" src="https://img.shields.io/badge/Kotlin-2.4-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white&labelColor=05070C">
-  <img alt="English and Hebrew" src="https://img.shields.io/badge/Languages-EN%20%C2%B7%20HE-FFB84A?style=for-the-badge&labelColor=05070C">
+  <img alt="English" src="https://img.shields.io/badge/Languages-EN-FFB84A?style=for-the-badge&labelColor=05070C">
 </p>
 
 <p align="center">
@@ -16,8 +16,7 @@
   <a href="#install">Install</a> ·
   <a href="#build-from-source">Build</a> ·
   <a href="#releasing">Releasing</a> ·
-  <a href="#architecture">Architecture</a> ·
-  <a href="#עברית">עברית</a>
+  <a href="#architecture">Architecture</a>
 </p>
 
 ---
@@ -361,24 +360,3 @@ No license has been chosen yet. Until one is added, the source code is not licen
 
 Onyx TV builds on [Jellyfin](https://jellyfin.org), [Radarr](https://radarr.video), [Sonarr](https://sonarr.tv),
 [smbj](https://github.com/hierynomus/smbj), Seerr, Jetpack Compose and the wider Android open-source ecosystem.
-
----
-
-## עברית
-
-<div dir="rtl">
-
-**Onyx TV** היא אפליקציה ל-Android TV לטלוויזיה חיה (IPTV), לספריית Jellyfin ולגילוי תכנים דרך Seerr. היא נבנתה
-לשלט של הטלוויזיה.
-
-- **טלוויזיה חיה ומדריך שידורים:** רשימות M3U או Xtream Codes, מדריך תוכניות, צפייה מאוחרת ומעבר מהיר לערוץ לפי מספר.
-- **הקלטה חכמה לסדרות:** לחיצה אחת קובעת הקלטה של כל העונות.
-- **Jellyfin ו-Seerr:** סרטים וסדרות, ובקשות הורדה דרך Radarr ו-Sonarr.
-- **ייצוא ל-NAS:** העתקה אוטומטית של הקלטות לתיקיית SMB משותפת.
-- **מצב צפייה פשוט:** טלוויזיה חיה בלבד, עם קוד PIN בן ארבע ספרות ליציאה.
-- **עדכונים מתוך האפליקציה:** בדיקה והתקנה של גרסאות חדשות מ-GitHub Releases.
-- אנגלית ועברית, עם תצוגה מימין לשמאל.
-
-להתקנה, ראו את [סעיף ההתקנה](#install). לבנייה מהקוד, ראו [בנייה מהקוד](#build-from-source).
-
-</div>
