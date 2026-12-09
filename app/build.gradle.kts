@@ -8,21 +8,22 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
-// Release signing comes from keystore.properties or MERIDIAN_* environment variables.
-// Without either, release builds are signed with the debug key so they stay installable.
+// Release signing comes from, in order: the KEYSTORE_* / KEY_* environment variables (set by CI), the MERIDIAN_*
+// variables, then keystore.properties. Without any of them, release builds are signed with the debug key so local
+// builds stay installable.
 val keystoreProperties = Properties().apply {
     val file = rootProject.file("keystore.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
-fun signingValue(envKey: String, propertyKey: String): String? =
-    System.getenv(envKey)?.takeIf { it.isNotBlank() }
+fun signingValue(envKeys: List<String>, propertyKey: String): String? =
+    envKeys.firstNotNullOfOrNull { key -> System.getenv(key)?.takeIf { it.isNotBlank() } }
         ?: keystoreProperties.getProperty(propertyKey)?.takeIf { it.isNotBlank() }
 
-val releaseStoreFile = signingValue("MERIDIAN_KEYSTORE_FILE", "storeFile")
-val releaseStorePassword = signingValue("MERIDIAN_KEYSTORE_PASSWORD", "storePassword")
-val releaseKeyAlias = signingValue("MERIDIAN_KEY_ALIAS", "keyAlias")
-val releaseKeyPassword = signingValue("MERIDIAN_KEY_PASSWORD", "keyPassword")
+val releaseStoreFile = signingValue(listOf("KEYSTORE_FILE", "MERIDIAN_KEYSTORE_FILE"), "storeFile")
+val releaseStorePassword = signingValue(listOf("KEYSTORE_PASSWORD", "MERIDIAN_KEYSTORE_PASSWORD"), "storePassword")
+val releaseKeyAlias = signingValue(listOf("KEY_ALIAS", "MERIDIAN_KEY_ALIAS"), "keyAlias")
+val releaseKeyPassword = signingValue(listOf("KEY_PASSWORD", "MERIDIAN_KEY_PASSWORD"), "keyPassword")
 val hasReleaseSigning =
     listOf(releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword).all { it != null }
 
