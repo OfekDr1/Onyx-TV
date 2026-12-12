@@ -46,8 +46,16 @@ import com.meridian.domain.model.KeyBindings
 import com.meridian.domain.model.RemoteKey
 import com.meridian.domain.model.SeerrUser
 import com.meridian.domain.model.StartScreen
+import com.meridian.domain.model.SubtitleBackground
+import com.meridian.domain.model.SubtitleColor
+import com.meridian.domain.model.SubtitleEdge
+import com.meridian.domain.model.SubtitleSize
 import com.meridian.domain.model.StorageVolume
 import com.meridian.tv.R
+import com.meridian.tv.player.subtitleBackgroundLabel
+import com.meridian.tv.player.subtitleColorLabel
+import com.meridian.tv.player.subtitleEdgeLabel
+import com.meridian.tv.player.subtitleSizeLabel
 import com.meridian.tv.ui.components.Badge
 import com.meridian.tv.ui.components.ButtonStyle
 import com.meridian.tv.ui.components.FocusGate
@@ -55,6 +63,7 @@ import com.meridian.tv.ui.components.ListRow
 import com.meridian.tv.ui.components.MButton
 import com.meridian.tv.ui.components.MDialog
 import com.meridian.tv.ui.components.Spinner
+import com.meridian.tv.ui.components.SubtitlePreview
 import com.meridian.tv.ui.components.TvTextField
 import com.meridian.tv.ui.components.accentContent
 import com.meridian.tv.ui.components.dimContent
@@ -75,6 +84,10 @@ internal sealed interface PreferenceDialog {
     data object Storage : PreferenceDialog
     data object ClearCache : PreferenceDialog
     data object SeerrUserChoice : PreferenceDialog
+    data object SubtitleSizeChoice : PreferenceDialog
+    data object SubtitleBackgroundChoice : PreferenceDialog
+    data object SubtitleEdgeChoice : PreferenceDialog
+    data object SubtitleColorChoice : PreferenceDialog
     data class Key(val key: RemoteKey) : PreferenceDialog
 }
 
@@ -267,6 +280,39 @@ internal fun PlaybackPanel(settings: AppSettings, viewModel: SettingsViewModel, 
     }
 }
 
+/** Subtitle look for the player: each row opens its choices, and the preview shows the result as it is set. */
+@Composable
+internal fun SubtitlePanel(settings: AppSettings, onEdit: (PreferenceDialog) -> Unit) {
+    val appearance = settings.subtitleAppearance
+    Panel(stringResource(R.string.player_subtitles)) {
+        ValueRow(
+            stringResource(R.string.subtitle_size),
+            stringResource(subtitleSizeLabel(appearance.size)),
+            { onEdit(PreferenceDialog.SubtitleSizeChoice) },
+            Modifier.focusMemory("pref:subtitle-size"),
+        )
+        ValueRow(
+            stringResource(R.string.subtitle_background),
+            stringResource(subtitleBackgroundLabel(appearance.background)),
+            { onEdit(PreferenceDialog.SubtitleBackgroundChoice) },
+            Modifier.focusMemory("pref:subtitle-background"),
+        )
+        ValueRow(
+            stringResource(R.string.subtitle_edge),
+            stringResource(subtitleEdgeLabel(appearance.edge)),
+            { onEdit(PreferenceDialog.SubtitleEdgeChoice) },
+            Modifier.focusMemory("pref:subtitle-edge"),
+        )
+        ValueRow(
+            stringResource(R.string.subtitle_color),
+            stringResource(subtitleColorLabel(appearance.color)),
+            { onEdit(PreferenceDialog.SubtitleColorChoice) },
+            Modifier.focusMemory("pref:subtitle-color"),
+        )
+        SubtitlePreview(appearance, Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
+    }
+}
+
 @Composable
 internal fun RecordingPanel(settings: AppSettings, onEdit: (PreferenceDialog) -> Unit) {
     Panel(stringResource(R.string.settings_recording)) {
@@ -411,6 +457,50 @@ internal fun PreferenceDialogs(
             label = { id -> seerrUsers.firstOrNull { it.id == id }?.displayName ?: stringResource(R.string.settings_seerr_user_auto) },
             onPick = {
                 viewModel.setSeerrUser(it)
+                onDismiss()
+            },
+            onDismiss = onDismiss,
+        )
+        PreferenceDialog.SubtitleSizeChoice -> ChoiceDialog(
+            title = stringResource(R.string.subtitle_size),
+            options = SubtitleSize.entries,
+            selected = settings.subtitleAppearance.size,
+            label = { stringResource(subtitleSizeLabel(it)) },
+            onPick = { choice ->
+                viewModel.updateSubtitles { it.copy(size = choice) }
+                onDismiss()
+            },
+            onDismiss = onDismiss,
+        )
+        PreferenceDialog.SubtitleBackgroundChoice -> ChoiceDialog(
+            title = stringResource(R.string.subtitle_background),
+            options = SubtitleBackground.entries,
+            selected = settings.subtitleAppearance.background,
+            label = { stringResource(subtitleBackgroundLabel(it)) },
+            onPick = { choice ->
+                viewModel.updateSubtitles { it.copy(background = choice) }
+                onDismiss()
+            },
+            onDismiss = onDismiss,
+        )
+        PreferenceDialog.SubtitleEdgeChoice -> ChoiceDialog(
+            title = stringResource(R.string.subtitle_edge),
+            options = SubtitleEdge.entries,
+            selected = settings.subtitleAppearance.edge,
+            label = { stringResource(subtitleEdgeLabel(it)) },
+            onPick = { choice ->
+                viewModel.updateSubtitles { it.copy(edge = choice) }
+                onDismiss()
+            },
+            onDismiss = onDismiss,
+        )
+        PreferenceDialog.SubtitleColorChoice -> ChoiceDialog(
+            title = stringResource(R.string.subtitle_color),
+            options = SubtitleColor.entries,
+            selected = settings.subtitleAppearance.color,
+            label = { stringResource(subtitleColorLabel(it)) },
+            onPick = { choice ->
+                viewModel.updateSubtitles { it.copy(color = choice) }
                 onDismiss()
             },
             onDismiss = onDismiss,

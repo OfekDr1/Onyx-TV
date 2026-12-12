@@ -24,6 +24,7 @@ import com.meridian.domain.model.SourceDraft
 import com.meridian.domain.model.SourceField
 import com.meridian.domain.model.SourceType
 import com.meridian.domain.model.StorageVolume
+import com.meridian.domain.model.SubtitleAppearance
 import com.meridian.domain.model.SyncStatus
 import com.meridian.domain.model.SyncTarget
 import com.meridian.domain.model.UpdateCheck
@@ -199,6 +200,9 @@ class SettingsViewModel @Inject constructor(
     fun update(transform: (AppSettings) -> AppSettings) {
         viewModelScope.launch { updateSettings(transform) }
     }
+
+    fun updateSubtitles(transform: (SubtitleAppearance) -> SubtitleAppearance) =
+        update { it.copy(subtitleAppearance = transform(it.subtitleAppearance)) }
 
     /** Stores the language and switches to it at once; the screen is redrawn in the new one. */
     fun setLanguage(language: AppLanguage) {

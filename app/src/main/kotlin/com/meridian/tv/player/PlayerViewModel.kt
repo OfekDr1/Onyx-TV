@@ -32,6 +32,7 @@ import com.meridian.domain.logic.ChannelZapper
 import com.meridian.domain.logic.IntroSkipPolicy
 import com.meridian.domain.logic.SkipIntroOffer
 import com.meridian.domain.logic.ZapDirection
+import com.meridian.domain.logic.segmentKey
 import com.meridian.domain.model.AppError
 import com.meridian.domain.model.AppSettings
 import com.meridian.domain.model.BufferMode
@@ -48,6 +49,7 @@ import com.meridian.domain.model.PlaybackProgress
 import com.meridian.domain.model.PlaybackRequest
 import com.meridian.domain.model.Recording
 import com.meridian.domain.model.StreamSpec
+import com.meridian.domain.model.SubtitleAppearance
 import com.meridian.domain.model.SubtitleSource
 import com.meridian.domain.model.TranscodeReason
 import com.meridian.domain.model.VideoQuality
@@ -58,6 +60,7 @@ import com.meridian.domain.usecase.FindChannelByNumberUseCase
 import com.meridian.domain.usecase.GetChannelUseCase
 import com.meridian.domain.usecase.GetChannelsUseCase
 import com.meridian.domain.usecase.GetIntroSegmentUseCase
+import com.meridian.domain.usecase.GetRecapSegmentUseCase
 import com.meridian.domain.usecase.GetNextEpisodeUseCase
 import com.meridian.domain.usecase.SetItemWatchedUseCase
 import com.meridian.domain.model.WATCHED_FRACTION
@@ -85,6 +88,8 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -187,6 +192,7 @@ class PlayerViewModel @Inject constructor(
     private val getRecording: GetRecordingUseCase,
     private val getVodPlayback: GetVodPlaybackUseCase,
     private val getIntroSegment: GetIntroSegmentUseCase,
+    private val getRecapSegment: GetRecapSegmentUseCase,
     private val getNextEpisode: GetNextEpisodeUseCase,
     private val resolveExternalVod: ResolveExternalVodUseCase,
     private val reportPlayback: ReportPlaybackUseCase,
@@ -298,8 +304,12 @@ class PlayerViewModel @Inject constructor(
     private var transcodeRetried = false
     private var bufferingSinceMs = 0L
     private var intro: IntroSegment? = null
+    private var recap: IntroSegment? = null
     private var introLookupFinished = false
     private var estimateUsed = false
+
+    /** Skip prompts the viewer let lapse during this playback. Keys come from [segmentKey]. */
+    private val dismissedSkips = HashSet<String>()
     private var nextEpisode: MediaItem? = null
 
     init {
@@ -457,8 +467,10 @@ class PlayerViewModel @Inject constructor(
             triedTranscode = false
             transcodeRetried = false
             intro = null
+            recap = null
             introLookupFinished = false
             estimateUsed = false
+            dismissedSkips.clear()
             nextEpisode = null
             watchMarked = false
         }
@@ -486,7 +498,14 @@ class PlayerViewModel @Inject constructor(
             if (!fallback) {
                 applyLanguagePreferences(playback)
                 launch {
-                    intro = if (item.type == MediaType.EPISODE) getIntroSegment(item.id) else null
+                    if (item.type == MediaType.EPISODE) {
+                        coroutineScope {
+                            val introLookup = async { getIntroSegment(item.id) }
+                            val recapLookup = async { getRecapSegment(item.id) }
+                            intro = introLookup.await()
+                            recap = recapLookup.await()
+                        }
+                    }
                     introLookupFinished = true
                 }
                 launch {
@@ -791,7 +810,8 @@ class PlayerViewModel @Inject constructor(
                 intro = intro,
                 introLookupFinished = introLookupFinished,
                 estimateUsed = estimateUsed,
-            )
+                recap = recap,
+            ).takeUnless { it.isDismissed() } ?: SkipIntroOffer.None
             if (offer != _ui.value.skipOffer) _ui.update { it.copy(skipOffer = offer) }
             if (player.isPlaying && now - lastReportAtMs >= REPORT_INTERVAL_MS) reportProgress()
             if (duration != null && duration > 0 && lastPositionMs >= duration * WATCHED_FRACTION) markWatched(playback)
@@ -950,6 +970,19 @@ class PlayerViewModel @Inject constructor(
             }
         }
         _ui.update { it.copy(skipOffer = SkipIntroOffer.None) }
+    }
+
+    /** Hides the segment named [key] for the rest of this playback. Called once its prompt has gone unanswered. */
+    fun dismissSkip(key: String) {
+        dismissedSkips += key
+        _ui.update { if (it.skipOffer.segmentKey == key) it.copy(skipOffer = SkipIntroOffer.None) else it }
+    }
+
+    private fun SkipIntroOffer.isDismissed(): Boolean = segmentKey?.let { it in dismissedSkips } ?: false
+
+    /** Subtitle look, kept in the settings so it applies to every title from now on. */
+    fun setSubtitleAppearance(appearance: SubtitleAppearance) {
+        viewModelScope.launch { settingsRepository.update { it.copy(subtitleAppearance = appearance) } }
     }
 
     fun playNextEpisode() {

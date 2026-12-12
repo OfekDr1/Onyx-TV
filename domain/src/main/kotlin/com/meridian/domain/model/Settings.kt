@@ -125,6 +125,25 @@ enum class VideoQuality(val maxBitrate: Int?, val maxHeight: Int?) {
     P480_1_5M(1_500_000, 480),
 }
 
+/**
+ * How subtitles look in the player. The defaults are white text with a black outline and no box behind it.
+ */
+data class SubtitleAppearance(
+    val size: SubtitleSize = SubtitleSize.NORMAL,
+    val background: SubtitleBackground = SubtitleBackground.NONE,
+    val edge: SubtitleEdge = SubtitleEdge.OUTLINE,
+    val color: SubtitleColor = SubtitleColor.WHITE,
+)
+
+/** Subtitle text size, as a multiple of the player's default size. */
+enum class SubtitleSize(val scale: Float) { SMALL(0.85f), NORMAL(1.0f), LARGE(1.2f), EXTRA_LARGE(1.4f) }
+
+enum class SubtitleBackground { NONE, SEMI_TRANSPARENT, SOLID }
+
+enum class SubtitleEdge { OUTLINE, DROP_SHADOW, NONE }
+
+enum class SubtitleColor { WHITE, YELLOW }
+
 data class AppSettings(
     val language: AppLanguage = AppLanguage.SYSTEM,
     val autoSyncOnLaunch: Boolean = true,
@@ -142,6 +161,7 @@ data class AppSettings(
     /** Simple Viewing Mode: only Live TV and the guide are offered. Leaving it needs the PIN. */
     val simpleMode: Boolean = false,
     val keys: KeyBindings = KeyBindings(),
+    val subtitleAppearance: SubtitleAppearance = SubtitleAppearance(),
 ) {
     val epgOffsetMs: Long get() = epgOffsetMinutes * 60_000L
 

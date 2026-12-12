@@ -257,6 +257,7 @@ fun SettingsScreen(actions: HomeActions, viewModel: SettingsViewModel = hiltView
                     )
                 }
                 PlaybackPanel(settings, viewModel) { editing = it }
+                SubtitlePanel(settings) { editing = it }
                 RemotePanel(settings, viewModel) { editing = it }
             }
         }

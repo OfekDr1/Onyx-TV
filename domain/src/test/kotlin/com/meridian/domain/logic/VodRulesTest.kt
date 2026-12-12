@@ -34,7 +34,8 @@ class VodRulesTest {
         intro: IntroSegment? = null,
         lookupFinished: Boolean = true,
         estimateUsed: Boolean = false,
-    ) = IntroSkipPolicy.offerAt(positionMs, durationMs, isEpisode, intro, lookupFinished, estimateUsed)
+        recap: IntroSegment? = null,
+    ) = IntroSkipPolicy.offerAt(positionMs, durationMs, isEpisode, intro, lookupFinished, estimateUsed, recap)
 
     @Test
     fun `items are shelved under every genre they carry`() {
@@ -161,5 +162,38 @@ class VodRulesTest {
         val broken = IntroSegment(startMs = 50_000, endMs = 50_000)
 
         assertEquals(SkipIntroOffer.Estimated(95_000), offer(10_000, intro = broken))
+    }
+
+    @Test
+    fun `a detected recap is offered as a recap inside its range`() {
+        val recap = IntroSegment(startMs = 0, endMs = 60_000)
+
+        assertEquals(SkipIntroOffer.Detected(60_000, SkipKind.RECAP), offer(5_000, recap = recap))
+        assertEquals(SkipIntroOffer.None, offer(60_000, recap = recap, estimateUsed = true))
+    }
+
+    @Test
+    fun `a segment is not offered during its last second`() {
+        val intro = IntroSegment(startMs = 20_000, endMs = 95_000)
+
+        assertEquals(SkipIntroOffer.None, offer(94_000, intro = intro))
+        assertEquals(SkipIntroOffer.Detected(95_000), offer(93_999, intro = intro))
+    }
+
+    @Test
+    fun `the estimated segment keeps one key while its target moves with playback`() {
+        val early = offer(0)
+        val later = offer(90_000)
+
+        assertEquals(early.segmentKey, later.segmentKey)
+        assertEquals(null, SkipIntroOffer.None.segmentKey)
+    }
+
+    @Test
+    fun `an intro and a recap have different segment keys`() {
+        val intro = offer(30_000, intro = IntroSegment(startMs = 20_000, endMs = 95_000))
+        val recap = offer(5_000, recap = IntroSegment(startMs = 0, endMs = 95_000))
+
+        assertEquals(false, intro.segmentKey == recap.segmentKey)
     }
 }

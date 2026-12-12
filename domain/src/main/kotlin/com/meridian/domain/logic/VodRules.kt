@@ -66,15 +66,28 @@ object FeaturedPicker {
     }
 }
 
+enum class SkipKind { INTRO, RECAP }
+
 sealed interface SkipIntroOffer {
     data object None : SkipIntroOffer
 
-    /** The server knows where the intro ends. Shown prominently and focused automatically. */
-    data class Detected(val seekToMs: Long) : SkipIntroOffer
+    /** The server knows where the segment ends. Shown prominently and focused automatically. */
+    data class Detected(val seekToMs: Long, val kind: SkipKind = SkipKind.INTRO) : SkipIntroOffer
 
     /** No intro data exists for this episode, so a fixed jump is offered unobtrusively. */
     data class Estimated(val seekToMs: Long) : SkipIntroOffer
 }
+
+/**
+ * Names the segment on offer. The name stays the same for as long as that segment is on offer, so a dismissal
+ * holds for the whole segment. Null when nothing is on offer.
+ */
+val SkipIntroOffer.segmentKey: String?
+    get() = when (this) {
+        SkipIntroOffer.None -> null
+        is SkipIntroOffer.Detected -> "${kind.name}:$seekToMs"
+        is SkipIntroOffer.Estimated -> "ESTIMATE"
+    }
 
 object IntroSkipPolicy {
     /** How long into an episode the estimated skip stays on offer. */
@@ -93,12 +106,11 @@ object IntroSkipPolicy {
         intro: IntroSegment?,
         introLookupFinished: Boolean,
         estimateUsed: Boolean,
+        recap: IntroSegment? = null,
     ): SkipIntroOffer {
+        recap?.let { detectedOffer(positionMs, durationMs, it, SkipKind.RECAP) }?.let { return it }
         if (intro != null && intro.isValid) {
-            val inside = positionMs >= intro.startMs && positionMs < intro.endMs - INTRO_END_GUARD_MS
-            if (!inside) return SkipIntroOffer.None
-            val target = if (durationMs != null && durationMs > 0) minOf(intro.endMs, durationMs) else intro.endMs
-            return SkipIntroOffer.Detected(target)
+            return detectedOffer(positionMs, durationMs, intro, SkipKind.INTRO) ?: SkipIntroOffer.None
         }
         if (!isEpisode || !introLookupFinished || estimateUsed) return SkipIntroOffer.None
         if (positionMs < 0 || positionMs >= ESTIMATE_WINDOW_MS) return SkipIntroOffer.None
@@ -107,5 +119,14 @@ object IntroSkipPolicy {
             return SkipIntroOffer.None
         }
         return SkipIntroOffer.Estimated(target)
+    }
+
+    /** Offers a segment only while playback is inside it, and never in its last second. */
+    private fun detectedOffer(positionMs: Long, durationMs: Long?, segment: IntroSegment, kind: SkipKind): SkipIntroOffer? {
+        if (!segment.isValid) return null
+        val inside = positionMs >= segment.startMs && positionMs < segment.endMs - INTRO_END_GUARD_MS
+        if (!inside) return null
+        val target = if (durationMs != null && durationMs > 0) minOf(segment.endMs, durationMs) else segment.endMs
+        return SkipIntroOffer.Detected(target, kind)
     }
 }

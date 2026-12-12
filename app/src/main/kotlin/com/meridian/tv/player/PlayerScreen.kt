@@ -31,10 +31,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -49,6 +51,7 @@ import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay10
@@ -80,6 +83,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -105,15 +109,17 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
-import com.meridian.domain.logic.IntroSkipPolicy
 import com.meridian.domain.logic.SkipIntroOffer
+import com.meridian.domain.logic.SkipKind
 import com.meridian.domain.logic.ZapDirection
+import com.meridian.domain.logic.segmentKey
 import com.meridian.domain.model.Channel
 import com.meridian.domain.model.EpgProgram
 import com.meridian.domain.model.KeyAction
 import com.meridian.domain.model.MediaType
 import com.meridian.domain.model.PlaybackRequest
 import com.meridian.domain.model.RemoteKey
+import com.meridian.domain.model.SubtitleAppearance
 import com.meridian.domain.model.VideoQuality
 import com.meridian.tv.R
 import com.meridian.tv.input.PressTracker
@@ -131,6 +137,7 @@ import com.meridian.tv.ui.components.PillShape
 import com.meridian.tv.ui.components.ProgressLine
 import com.meridian.tv.ui.components.SectionLabel
 import com.meridian.tv.ui.components.Spinner
+import com.meridian.tv.ui.components.SubtitlePreview
 import com.meridian.tv.ui.components.dimContent
 import com.meridian.tv.ui.components.initialFocus
 import com.meridian.tv.ui.components.requestFocusSafely
@@ -154,7 +161,9 @@ private const val BANNER_MS = 4_500L
 private const val SEEK_STEP_MS = 10_000L
 private const val MEDIA_KEY_SEEK_MS = 30_000L
 private const val DOUBLE_BACK_MS = 1_500L
+private const val SKIP_PROMPT_MS = 10_000L
 private val PanelColor = Color(0xF005070C)
+private val ActionButtonSize = 46.dp
 
 /**
  * Full-screen playback for live channels, catch-up, recordings and Jellyfin titles.
@@ -271,6 +280,16 @@ fun PlayerScreen(
     // A detected intro puts its button under the viewer's thumb without any navigation.
     LaunchedEffect(detectedIntro, overlay) {
         if (detectedIntro && overlay == Overlay.NONE) skipFocus.requestFocusSafely()
+    }
+    val skipVisible = ui.skipOffer != SkipIntroOffer.None && !failed && overlay != Overlay.TRACKS && overlay != Overlay.QUALITY
+    // The prompt is keyed on its segment, not its offer: an estimated offer's target moves with playback.
+    // Unanswered for SKIP_PROMPT_MS, it is dismissed for the rest of this playback.
+    val skipKey = if (skipVisible) ui.skipOffer.segmentKey else null
+    LaunchedEffect(skipKey) {
+        if (skipKey != null) {
+            delay(SKIP_PROMPT_MS)
+            viewModel.dismissSkip(skipKey)
+        }
     }
     LaunchedEffect(overlay) {
         if (overlay == Overlay.CHANNELS) {
@@ -458,7 +477,7 @@ fun PlayerScreen(
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        VideoSurface(viewModel.player)
+        VideoSurface(viewModel.player, settings.subtitleAppearance)
 
         if ((ui.loading || ui.buffering) && !failed) {
             Spinner(Modifier.align(Alignment.Center), size = 60.dp, color = Color.White)
@@ -507,14 +526,10 @@ fun PlayerScreen(
             )
         }
 
-        if (ui.skipOffer != SkipIntroOffer.None && !failed && overlay != Overlay.TRACKS && overlay != Overlay.QUALITY) {
+        if (skipVisible) {
             val bottom by animateDpAsState(if (overlay == Overlay.HUD) 178.dp else 60.dp, label = "skip")
             MButton(
-                text = if (detectedIntro) {
-                    stringResource(R.string.skip_intro)
-                } else {
-                    stringResource(R.string.skip_intro_estimated, (IntroSkipPolicy.ESTIMATE_SKIP_MS / 1000).toInt())
-                },
+                text = stringResource(skipLabel(ui.skipOffer)),
                 icon = if (detectedIntro || overlay == Overlay.HUD) Icons.Rounded.SkipNext else Icons.Rounded.KeyboardArrowUp,
                 style = if (detectedIntro) ButtonStyle.PRIMARY else ButtonStyle.SUBTLE,
                 onClick = viewModel::skipIntro,
@@ -566,6 +581,8 @@ fun PlayerScreen(
                 onNightMode = viewModel::setNightMode,
                 onNudge = viewModel::nudgeSubtitleOffset,
                 onResetOffset = viewModel::resetSubtitleOffset,
+                subtitles = settings.subtitleAppearance,
+                onSubtitles = viewModel::setSubtitleAppearance,
             )
         }
 
@@ -641,7 +658,7 @@ private fun TimeshiftPill(viewModel: PlayerViewModel, playing: Boolean) {
     }
 }
 @Composable
-private fun VideoSurface(player: ExoPlayer) {
+private fun VideoSurface(player: ExoPlayer, subtitles: SubtitleAppearance) {
     AndroidView(
         modifier = Modifier.fillMaxSize(),
         factory = { context ->
@@ -659,7 +676,10 @@ private fun VideoSurface(player: ExoPlayer) {
                 this.player = player
             }
         },
-        update = { view -> if (view.player !== player) view.player = player },
+        update = { view ->
+            if (view.player !== player) view.player = player
+            view.subtitleView?.applyAppearance(subtitles)
+        },
         onRelease = { view -> view.player = null },
     )
 }
@@ -990,38 +1010,85 @@ private fun PlaybackHud(
                     MIconButton(Icons.Rounded.Forward10, stringResource(R.string.player_forward), { viewModel.seekBy(SEEK_STEP_MS) })
                     Spacer(Modifier.width(18.dp))
                     if (ui.seekable) {
-                        MButton(stringResource(R.string.action_play_from_start), viewModel::restart, icon = Icons.Rounded.RestartAlt)
+                        ActionIconButton(
+                            icon = Icons.Rounded.RestartAlt,
+                            label = stringResource(R.string.action_play_from_start),
+                            onClick = viewModel::restart,
+                        )
                     }
-                    MButton(
-                        stringResource(R.string.player_tracks),
-                        onTracks,
-                        Modifier.focusRequester(tracksFocus),
-                        Icons.Rounded.Subtitles,
+                    ActionIconButton(
+                        icon = Icons.Rounded.Subtitles,
+                        label = stringResource(R.string.player_tracks),
+                        onClick = onTracks,
+                        modifier = Modifier.focusRequester(tracksFocus),
                     )
                     if (ui.kind == PlayerKind.VOD) {
-                        MButton(
-                            stringResource(R.string.player_quality_value, stringResource(qualityLabel(ui.quality))),
-                            onQuality,
-                            Modifier.focusRequester(qualityFocus),
-                            Icons.Rounded.HighQuality,
+                        ActionIconButton(
+                            icon = Icons.Rounded.HighQuality,
+                            label = stringResource(R.string.player_quality_value, stringResource(qualityLabel(ui.quality))),
+                            onClick = onQuality,
+                            modifier = Modifier.focusRequester(qualityFocus),
                         )
-                        MButton(
-                            stringResource(R.string.action_open_external),
-                            viewModel::openInExternalPlayer,
+                        ActionIconButton(
                             icon = Icons.Rounded.OpenInNew,
+                            label = stringResource(R.string.action_open_external),
+                            onClick = viewModel::openInExternalPlayer,
                         )
                     }
                     if (ui.hasNextEpisode) {
-                        MButton(stringResource(R.string.player_next_episode), viewModel::playNextEpisode, icon = Icons.Rounded.SkipNext)
+                        ActionIconButton(
+                            icon = Icons.Rounded.SkipNext,
+                            label = stringResource(R.string.player_next_episode),
+                            onClick = viewModel::playNextEpisode,
+                        )
                     }
                     if (ui.kind == PlayerKind.CATCHUP) {
-                        MButton(stringResource(R.string.player_back_to_live), onBackToLive, icon = Icons.Rounded.SkipNext, style = ButtonStyle.PRIMARY)
+                        ActionIconButton(
+                            icon = Icons.Rounded.LiveTv,
+                            label = stringResource(R.string.player_back_to_live),
+                            onClick = onBackToLive,
+                        )
                     }
                 }
             }
         }
     }
 }
+
+/**
+ * A compact round control for the action row. Its label appears under it while it holds D-pad focus, so the
+ * remote's position is always named. The label is laid out outside the button and takes no room in the row.
+ */
+@Composable
+private fun ActionIconButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var focused by remember { mutableStateOf(false) }
+    Box(Modifier.size(ActionButtonSize).onFocusChanged { focused = it.hasFocus }) {
+        MIconButton(icon, label, onClick, modifier = modifier, size = ActionButtonSize)
+        if (focused) {
+            Text(
+                label,
+                style = Type.Label,
+                color = Color.White,
+                maxLines = 1,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = ActionButtonSize + 4.dp)
+                    .wrapContentWidth(unbounded = true)
+                    .clip(PillShape)
+                    .background(PanelColor)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
+private fun skipLabel(offer: SkipIntroOffer): Int =
+    if (offer is SkipIntroOffer.Detected && offer.kind == SkipKind.RECAP) R.string.skip_recap else R.string.skip_intro
 
 /**
  * The seek bar is a focus stop of its own. While it has focus, Left and Right scrub, taking
@@ -1197,6 +1264,8 @@ private fun TrackPanel(
     onNightMode: (Boolean) -> Unit,
     onNudge: (Long) -> Unit,
     onResetOffset: () -> Unit,
+    subtitles: SubtitleAppearance,
+    onSubtitles: (SubtitleAppearance) -> Unit,
 ) {
     val subtitlesOff = ui.textTracks.none { it.selected }
     // Focus opens on the audio track in use, or on "Off" when the stream has a single soundtrack.
@@ -1239,6 +1308,44 @@ private fun TrackPanel(
             }
             item(key = "text-sync") {
                 SubtitleSyncRow(ui.subtitleOffsetMs, onNudge, onResetOffset)
+            }
+            item(key = "style-header") {
+                SectionLabel(stringResource(R.string.subtitle_style), Modifier.padding(start = 14.dp, top = 18.dp, bottom = 4.dp))
+            }
+            item(key = "style-size") {
+                TrackRow(
+                    stringResource(R.string.subtitle_size),
+                    stringResource(subtitleSizeLabel(subtitles.size)),
+                    false,
+                    { onSubtitles(subtitles.copy(size = subtitles.size.next())) },
+                )
+            }
+            item(key = "style-background") {
+                TrackRow(
+                    stringResource(R.string.subtitle_background),
+                    stringResource(subtitleBackgroundLabel(subtitles.background)),
+                    false,
+                    { onSubtitles(subtitles.copy(background = subtitles.background.next())) },
+                )
+            }
+            item(key = "style-edge") {
+                TrackRow(
+                    stringResource(R.string.subtitle_edge),
+                    stringResource(subtitleEdgeLabel(subtitles.edge)),
+                    false,
+                    { onSubtitles(subtitles.copy(edge = subtitles.edge.next())) },
+                )
+            }
+            item(key = "style-color") {
+                TrackRow(
+                    stringResource(R.string.subtitle_color),
+                    stringResource(subtitleColorLabel(subtitles.color)),
+                    false,
+                    { onSubtitles(subtitles.copy(color = subtitles.color.next())) },
+                )
+            }
+            item(key = "style-preview") {
+                SubtitlePreview(subtitles, Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 8.dp))
             }
         }
     }

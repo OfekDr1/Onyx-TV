@@ -323,8 +323,14 @@ interface VodDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(items: List<VodItemEntity>)
 
+    @Query("SELECT id FROM vod_items")
+    suspend fun ids(): List<String>
+
     @Query("DELETE FROM vod_items WHERE syncStamp != :syncStamp")
     suspend fun deleteStale(syncStamp: Long)
+
+    @Query("DELETE FROM vod_items WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<String>)
 
     @Query("UPDATE vod_items SET played = :played, resumePositionMs = :resumePositionMs WHERE id = :id")
     suspend fun updateUserData(id: String, played: Boolean, resumePositionMs: Long)

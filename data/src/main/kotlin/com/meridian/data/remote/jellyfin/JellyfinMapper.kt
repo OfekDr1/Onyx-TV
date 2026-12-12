@@ -190,8 +190,11 @@ class JellyfinMapper(serverUrl: String) {
             }
         }
 
-        fun introFromSegments(dto: MediaSegmentsDto): IntroSegment? = dto.items
-            .firstOrNull { it.type.equals("Intro", ignoreCase = true) && it.endTicks > it.startTicks }
+        fun introFromSegments(dto: MediaSegmentsDto): IntroSegment? = segmentFromSegments(dto, "Intro")
+
+        /** The first segment of [type] with a positive length, as Jellyfin names types: Intro, Recap, Outro. */
+        fun segmentFromSegments(dto: MediaSegmentsDto, type: String): IntroSegment? = dto.items
+            .firstOrNull { it.type.equals(type, ignoreCase = true) && it.endTicks > it.startTicks }
             ?.let { IntroSegment(ticksToMs(it.startTicks), ticksToMs(it.endTicks)) }
 
         fun introFromPlugin(dto: IntroTimestampsDto?): IntroSegment? {

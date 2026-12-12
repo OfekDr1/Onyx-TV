@@ -465,6 +465,8 @@ class FakeJellyfinRepository(private val library: List<MediaItem> = emptyList())
 
     override suspend fun syncLibraryChanges(sinceMs: Long, onProgress: (Float?) -> Unit): Outcome<Int> = unused()
 
+    override suspend fun cachedLibraryCount(): Int = unused()
+
     override fun observeLibrary(type: MediaType): Flow<List<MediaItem>> = unused()
 
     override fun observeRecentlyAdded(type: MediaType, limit: Int): Flow<List<MediaItem>> = unused()
@@ -518,6 +520,8 @@ class FakeJellyfinRepository(private val library: List<MediaItem> = emptyList())
     override suspend fun watchedTitles(limit: Int): Outcome<List<TitleRef>> = unused()
 
     override suspend fun getIntroSegment(itemId: String): IntroSegment? = unused()
+
+    override suspend fun getRecapSegment(itemId: String): IntroSegment? = unused()
 
     override suspend fun reportStart(progress: PlaybackProgress) = unused()
 

@@ -30,10 +30,14 @@ interface JellyfinRepository {
     suspend fun syncLibrary(onProgress: (Float?) -> Unit): Outcome<Int>
 
     /**
-     * Upserts only the movies and series the server saved since [sinceMs], keeping every other cached entry. Titles
-     * removed on the server are only noticed by a full [syncLibrary]. Returns the number of items updated.
+     * Upserts the movies and series the server saved since [sinceMs], plus the parent series of any episode added
+     * since then, and drops cached titles the server no longer has. Other cached entries are kept. Returns the number
+     * of items updated.
      */
     suspend fun syncLibraryChanges(sinceMs: Long, onProgress: (Float?) -> Unit): Outcome<Int>
+
+    /** How many movies and series the local cache holds. */
+    suspend fun cachedLibraryCount(): Int
 
     fun observeLibrary(type: MediaType): Flow<List<MediaItem>>
 
@@ -106,6 +110,9 @@ interface JellyfinRepository {
 
     /** The intro range reported by the server or its Intro Skipper plugin, if any. */
     suspend fun getIntroSegment(itemId: String): IntroSegment?
+
+    /** The recap range the server reports as a media segment, if any. */
+    suspend fun getRecapSegment(itemId: String): IntroSegment?
 
     suspend fun reportStart(progress: PlaybackProgress)
 

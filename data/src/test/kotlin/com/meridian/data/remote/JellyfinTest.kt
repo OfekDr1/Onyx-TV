@@ -131,6 +131,19 @@ class JellyfinTest {
     }
 
     @Test
+    fun recapIsReadOnlyFromRecapSegmentsAndNeverTakenForAnIntro() {
+        val segments = MediaSegmentsDto(
+            listOf(
+                MediaSegmentDto("Intro", 150_000_000, 1_000_000_000),
+                MediaSegmentDto("Recap", 0, 600_000_000),
+            ),
+        )
+        assertEquals(IntroSegment(0, 60_000), JellyfinMapper.segmentFromSegments(segments, "Recap"))
+        assertEquals(IntroSegment(15_000, 100_000), JellyfinMapper.introFromSegments(segments))
+        assertNull(JellyfinMapper.segmentFromSegments(MediaSegmentsDto(listOf(MediaSegmentDto("Recap", 9, 9))), "Recap"))
+    }
+
+    @Test
     fun `device profile lists only codecs the device can decode`() {
         val full = DeviceProfileFactory.build(
             setOf("video/avc", "video/hevc", "audio/mp4a-latm", "audio/ac3", "audio/eac3"),

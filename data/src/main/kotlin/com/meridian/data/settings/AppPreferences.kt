@@ -23,6 +23,11 @@ import com.meridian.domain.model.NasExportSettings
 import com.meridian.domain.model.RemoteKey
 import com.meridian.domain.model.SeerrSettings
 import com.meridian.domain.model.StartScreen
+import com.meridian.domain.model.SubtitleAppearance
+import com.meridian.domain.model.SubtitleBackground
+import com.meridian.domain.model.SubtitleColor
+import com.meridian.domain.model.SubtitleEdge
+import com.meridian.domain.model.SubtitleSize
 import com.meridian.domain.model.VodPlayer
 import com.meridian.domain.repository.SettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -148,6 +153,12 @@ class AppPreferences @Inject constructor(
             recordingLocation = prefs[RECORDING_LOCATION]?.takeIf { it.isNotBlank() },
             simpleMode = prefs[SIMPLE_MODE] ?: false,
             keys = KeyBindings(keys),
+            subtitleAppearance = SubtitleAppearance(
+                size = enumOrNull<SubtitleSize>(prefs[SUBTITLE_SIZE]) ?: SubtitleSize.NORMAL,
+                background = enumOrNull<SubtitleBackground>(prefs[SUBTITLE_BACKGROUND]) ?: SubtitleBackground.NONE,
+                edge = enumOrNull<SubtitleEdge>(prefs[SUBTITLE_EDGE]) ?: SubtitleEdge.OUTLINE,
+                color = enumOrNull<SubtitleColor>(prefs[SUBTITLE_COLOR]) ?: SubtitleColor.WHITE,
+            ),
         )
     }
 
@@ -164,6 +175,10 @@ class AppPreferences @Inject constructor(
         val location = value.recordingLocation?.trim()
         if (location.isNullOrEmpty()) prefs.remove(RECORDING_LOCATION) else prefs[RECORDING_LOCATION] = location
         prefs[SIMPLE_MODE] = value.simpleMode
+        prefs[SUBTITLE_SIZE] = value.subtitleAppearance.size.name
+        prefs[SUBTITLE_BACKGROUND] = value.subtitleAppearance.background.name
+        prefs[SUBTITLE_EDGE] = value.subtitleAppearance.edge.name
+        prefs[SUBTITLE_COLOR] = value.subtitleAppearance.color.name
         val customized = value.keys.customized
         for (key in RemoteKey.entries) {
             val preference = stringPreferencesKey(KEY_PREFIX + key.name)
@@ -289,6 +304,10 @@ class AppPreferences @Inject constructor(
         val NAS_USERNAME = stringPreferencesKey("nas_export_username")
         val NAS_PASSWORD = stringPreferencesKey("nas_export_password")
         val NAS_DELETE_LOCAL = booleanPreferencesKey("nas_export_delete_local")
+        val SUBTITLE_SIZE = stringPreferencesKey("subtitle_size")
+        val SUBTITLE_BACKGROUND = stringPreferencesKey("subtitle_background")
+        val SUBTITLE_EDGE = stringPreferencesKey("subtitle_edge")
+        val SUBTITLE_COLOR = stringPreferencesKey("subtitle_color")
         const val KEY_PREFIX = "key_"
         const val LAST_CHANNEL_PREFIX = "last_channel_"
         const val LIVE_GROUP_PREFIX = "live_group_"

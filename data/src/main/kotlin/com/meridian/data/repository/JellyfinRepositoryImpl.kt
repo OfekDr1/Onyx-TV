@@ -11,6 +11,7 @@ import com.meridian.data.db.MeridianDatabase
 import com.meridian.data.db.VodItemEntity
 import com.meridian.data.db.VodProviderIds
 import com.meridian.data.remote.jellyfin.AuthenticateRequest
+import com.meridian.data.remote.jellyfin.BaseItemDto
 import com.meridian.data.remote.jellyfin.ClientIdentity
 import com.meridian.data.remote.jellyfin.CodecSupport
 import com.meridian.data.remote.jellyfin.DeviceProfileFactory
@@ -136,6 +137,12 @@ class JellyfinRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun cachedLibraryCount(): Int = withContext(dispatchers.io) { vodDao.count() }
+
+    /**
+     * Downloads every movie and series, then replaces the cache in one transaction. The sync time is stored only
+     * after that transaction commits, so a failed run is retried in full on the next launch.
+     */
     override suspend fun syncLibrary(onProgress: (Float?) -> Unit): Outcome<Int> = withContext(dispatchers.io) {
         outcomeOf {
             val session = requireSession()
@@ -145,14 +152,23 @@ class JellyfinRepositoryImpl @Inject constructor(
             onProgress(null)
 
             val queries = listOf("Movie", "Series").map { libraryQuery(session.userId, it, since = null) }
-            val loaded = loadLibrary(api, mapper, stamp, queries, onProgress)
-            vodDao.deleteStale(stamp)
+            val rows = loadLibrary(api, mapper, stamp, queries, onProgress)
+            database.withTransaction {
+                upsertLibrary(rows)
+                vodDao.deleteStale(stamp)
+            }
             preferences.setLibrarySyncedAt(stamp)
-            refreshContinueWatching()
-            loaded
+            rows.size
         }
     }
 
+    /**
+     * Pulls what changed since [sinceMs] and reconciles the cache with the server:
+     * - movies and series saved since then are upserted;
+     * - a series that gained an episode since then is refetched, so new episodes and seasons appear;
+     * - cached titles the server no longer lists are removed, once a direct lookup confirms they are gone.
+     * Everything is fetched before the cache is touched, and the sync time is stored only after the transaction commits.
+     */
     override suspend fun syncLibraryChanges(sinceMs: Long, onProgress: (Float?) -> Unit): Outcome<Int> =
         withContext(dispatchers.io) {
             outcomeOf {
@@ -162,39 +178,120 @@ class JellyfinRepositoryImpl @Inject constructor(
                 val stamp = clock.now()
                 onProgress(null)
 
-                val query = libraryQuery(session.userId, "Movie,Series", since = changesSinceParam(sinceMs))
-                val loaded = loadLibrary(api, mapper, stamp, listOf(query), onProgress)
-                // No stale rows are deleted here: an unchanged title is absent from this result, not removed.
+                val since = changesSinceParam(sinceMs)
+                val changed = loadLibrary(
+                    api,
+                    mapper,
+                    stamp,
+                    listOf(libraryQuery(session.userId, "Movie,Series", since)),
+                    onProgress,
+                )
+                val changedIds = changed.mapTo(HashSet()) { it.id }
+                val rows = changed + parentsOfNewEpisodes(api, mapper, session.userId, since, changedIds, stamp)
+                val removed = removedFromServer(api, session.userId, rows.mapTo(HashSet()) { it.id })
+                database.withTransaction {
+                    upsertLibrary(rows)
+                    removed.chunked(ID_BATCH).forEach { vodDao.deleteByIds(it) }
+                }
                 preferences.setLibrarySyncedAt(stamp)
-                refreshContinueWatching()
-                loaded
+                rows.size
             }
         }
 
-    /** Pages through every query and upserts each item. Returns how many items were loaded. */
+    /** Pages through every query and maps each item to a cache row. Progress is reported across all the queries. */
     private suspend fun loadLibrary(
         api: JellyfinApi,
         mapper: JellyfinMapper,
         stamp: Long,
         queries: List<Map<String, String>>,
         onProgress: (Float?) -> Unit,
-    ): Int {
-        val totals = queries.map { api.items(it + paging(0, 0)).totalRecordCount }
-        val expected = totals.sum()
+    ): List<VodItemEntity> {
+        val expected = queries.sumOf { api.items(it + paging(0, 0)).totalRecordCount }
+        val rows = mutableListOf<VodItemEntity>()
         var loaded = 0
-        for ((index, query) in queries.withIndex()) {
-            var start = 0
-            while (start < totals[index]) {
-                val page = api.items(query + paging(start, PAGE_SIZE))
-                if (page.items.isEmpty()) break
-                val rows = page.items.mapNotNull { mapper.toEntity(it, stamp) }
-                if (rows.isNotEmpty()) vodDao.insertAll(rows.keepingProviderIds(vodDao.providerIds(rows.map { it.id })))
-                start += page.items.size
-                loaded += page.items.size
+        for (query in queries) {
+            forEachPage(api, query) { items ->
+                rows += items.mapNotNull { mapper.toEntity(it, stamp) }
+                loaded += items.size
                 if (expected > 0) onProgress((loaded.toFloat() / expected).coerceIn(0f, 1f))
             }
         }
-        return loaded
+        return rows
+    }
+
+    /**
+     * Series that gained an episode since [since] and were not already in [refreshed]. Only their records are fetched,
+     * which is what makes a newly added episode or season show up when Jellyfin left the series itself untouched.
+     */
+    private suspend fun parentsOfNewEpisodes(
+        api: JellyfinApi,
+        mapper: JellyfinMapper,
+        userId: String,
+        since: String,
+        refreshed: Set<String>,
+        stamp: Long,
+    ): List<VodItemEntity> {
+        val seriesIds = HashSet<String>()
+        forEachPage(api, episodeSeriesQuery(userId, since)) { items -> items.mapNotNullTo(seriesIds) { it.seriesId } }
+        return (seriesIds - refreshed).chunked(ID_BATCH).flatMap { batch ->
+            api.items(
+                mapOf(
+                    "userId" to userId,
+                    "ids" to batch.joinToString(","),
+                    "fields" to LIBRARY_FIELDS,
+                    "enableImageTypes" to IMAGE_TYPES,
+                    "imageTypeLimit" to "1",
+                    "enableUserData" to "true",
+                    "enableTotalRecordCount" to "false",
+                ),
+            ).items.mapNotNull { mapper.toEntity(it, stamp) }
+        }
+    }
+
+    /**
+     * Cached titles the server no longer lists, excluding those in [fresh]. The listing is ID-only and paged, so a
+     * title is reported removed only after a direct lookup by id confirms the server does not return it.
+     */
+    private suspend fun removedFromServer(api: JellyfinApi, userId: String, fresh: Set<String>): List<String> {
+        val listed = HashSet<String>()
+        forEachPage(api, libraryIdsQuery(userId), pageSize = ID_PAGE) { items -> items.mapNotNullTo(listed) { it.id } }
+        val unlisted = vodDao.ids().filter { it !in listed && it !in fresh }
+        return unlisted.chunked(ID_BATCH).flatMap { batch ->
+            val present = api.items(
+                mapOf(
+                    "userId" to userId,
+                    "ids" to batch.joinToString(","),
+                    "enableImageTypes" to "false",
+                    "enableUserData" to "false",
+                    "enableTotalRecordCount" to "false",
+                ),
+            ).items.mapNotNullTo(HashSet()) { it.id }
+            batch.filter { it !in present }
+        }
+    }
+
+    /** Upserts [rows] in pages, keeping provider ids the cache already holds. Must run inside a transaction. */
+    private suspend fun upsertLibrary(rows: List<VodItemEntity>) {
+        rows.chunked(PAGE_SIZE).forEach { batch ->
+            vodDao.insertAll(batch.keepingProviderIds(vodDao.providerIds(batch.map { it.id })))
+        }
+    }
+
+    /** Walks every page of [query], handing each page's items to [onPage], until the server's total is reached. */
+    private suspend fun forEachPage(
+        api: JellyfinApi,
+        query: Map<String, String>,
+        pageSize: Int = PAGE_SIZE,
+        onPage: (List<BaseItemDto>) -> Unit,
+    ) {
+        var start = 0
+        while (true) {
+            val page = api.items(query + paging(start, pageSize))
+            if (page.items.isEmpty()) return
+            onPage(page.items)
+            start += page.items.size
+            if (start >= page.totalRecordCount) return
+        }
     }
 
     private fun paging(start: Int, limit: Int) = mapOf("startIndex" to start.toString(), "limit" to limit.toString())
@@ -621,6 +718,11 @@ class JellyfinRepositoryImpl @Inject constructor(
             ?: quietly { JellyfinMapper.introFromPlugin(api.introSkipperSegments(itemId)["Introduction"]) }
     }
 
+    override suspend fun getRecapSegment(itemId: String): IntroSegment? = withContext(dispatchers.io) {
+        val session = currentSession() ?: return@withContext null
+        quietly { JellyfinMapper.segmentFromSegments(api(session).mediaSegments(itemId, "Recap"), "Recap") }
+    }
+
     override suspend fun reportStart(progress: PlaybackProgress) {
         report(progress) { api, body -> api.reportStart(body) }
     }
@@ -704,6 +806,9 @@ class JellyfinRepositoryImpl @Inject constructor(
         private const val SIMILAR_LIMIT = 15
         private const val SIMILAR_FIELDS = "PrimaryImageAspectRatio,Overview,ProductionYear,CommunityRating"
         private const val PAGE_SIZE = 200
+        private const val ID_PAGE = 1000
+        /** Ids per lookup, which keeps the request line well under the server's header limit. */
+        private const val ID_BATCH = 50
         private const val RESUME_LIMIT = 24
         private const val RESUMABLE_LIMIT = 20
         private const val RESUMABLE_FIELDS = "PrimaryImageAspectRatio,Overview,UserData"
@@ -731,15 +836,40 @@ class JellyfinRepositoryImpl @Inject constructor(
             put("enableTotalRecordCount", "true")
             if (since != null) put("minDateLastSaved", since)
         }
+
+        /** Episodes saved since [since], read only for the series they belong to. */
+        internal fun episodeSeriesQuery(userId: String, since: String): Map<String, String> = mapOf(
+            "userId" to userId,
+            "recursive" to "true",
+            "includeItemTypes" to "Episode",
+            "minDateLastSaved" to since,
+            "fields" to "SeriesId,DateLastSaved",
+            "enableImageTypes" to "false",
+            "enableUserData" to "false",
+            "enableTotalRecordCount" to "true",
+        )
+
+        /** Every movie and series id the viewer can see, with no other fields. */
+        internal fun libraryIdsQuery(userId: String): Map<String, String> = mapOf(
+            "userId" to userId,
+            "recursive" to "true",
+            "includeItemTypes" to "Movie,Series",
+            "enableImageTypes" to "false",
+            "enableUserData" to "false",
+            "enableTotalRecordCount" to "true",
+        )
     }
 }
 
-/** How far before the last sync a changes-only pull starts, so a server clock running behind the device loses nothing. */
-internal const val CHANGES_MARGIN_MS = 10L * 60L * 1000L
+/**
+ * How far before the last sync a changes-only pull starts. Jellyfin stamps items with the server clock, so a server
+ * running behind the device would otherwise lose the changes made just before the last sync.
+ */
+internal const val CLOCK_SKEW_MARGIN_MS = 60L * 1000L
 
 /** The `minDateLastSaved` bound for a changes-only pull, as the ISO-8601 UTC instant Jellyfin expects. */
 internal fun changesSinceParam(lastSyncMs: Long): String =
-    Instant.ofEpochMilli(maxOf(0L, lastSyncMs - CHANGES_MARGIN_MS)).toString()
+    Instant.ofEpochMilli(maxOf(0L, lastSyncMs - CLOCK_SKEW_MARGIN_MS)).toString()
 
 /**
  * Sync rows with the TMDB and IMDb ids the cache already holds filled in wherever the page leaves them out. A page

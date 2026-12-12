@@ -52,8 +52,12 @@ object SyncPolicy {
     fun isStale(lastSyncMs: Long, nowMs: Long, maxAgeMs: Long): Boolean =
         lastSyncMs <= 0L || nowMs - lastSyncMs >= maxAgeMs || lastSyncMs > nowMs
 
-    /** A library that was synced before only needs what changed since; a first sync downloads all of it. */
-    fun libraryMode(lastSyncMs: Long): LibraryMode = if (lastSyncMs > 0L) LibraryMode.CHANGES else LibraryMode.FULL
+    /**
+     * A library only needs what changed since its last sync when the cache holds items and that sync time is a real
+     * past instant. An empty cache, a missing or zero sync time, or one ahead of the clock downloads everything.
+     */
+    fun libraryMode(lastSyncMs: Long, cachedItems: Int, nowMs: Long): LibraryMode =
+        if (cachedItems > 0 && lastSyncMs in 1L..nowMs) LibraryMode.CHANGES else LibraryMode.FULL
 }
 
 @Singleton
@@ -159,17 +163,10 @@ class SyncCoordinator @Inject constructor(
         }
     }
 
-    /** On launch only what changed is pulled, once a library has been synced before. A first sync also asks for a rescan. */
+    /** Every launch pulls the library: only what changed when the cache already holds one, otherwise all of it. */
     private suspend fun launchLibrarySync() = libraryLock.withLock {
         if (jellyfin.currentSession() == null) return@withLock
-        val since = preferences.librarySyncedAt()
-        if (SyncPolicy.libraryMode(since) == LibraryMode.CHANGES) {
-            runLibrary { onProgress -> jellyfin.syncLibraryChanges(since, onProgress) }
-        } else {
-            // Asking the server to rescan is best effort: it needs admin rights, and the download below runs either way.
-            jellyfin.requestLibraryScan()
-            runLibrary { onProgress -> jellyfin.syncLibrary(onProgress) }
-        }
+        pullLibrary(since = preferences.librarySyncedAt(), now = clock.now(), fullRescan = false)
     }
 
     private suspend fun syncLibrary(force: Boolean) = libraryLock.withLock {
@@ -180,16 +177,24 @@ class SyncCoordinator @Inject constructor(
             jellyfin.refreshContinueWatching()
             return@withLock
         }
-        when {
-            // An explicit sync downloads the whole library again, after asking the server to rescan.
-            force -> {
-                jellyfin.requestLibraryScan()
-                runLibrary { onProgress -> jellyfin.syncLibrary(onProgress) }
-            }
-            SyncPolicy.libraryMode(since) == LibraryMode.CHANGES ->
-                runLibrary { onProgress -> jellyfin.syncLibraryChanges(since, onProgress) }
-            else -> runLibrary { onProgress -> jellyfin.syncLibrary(onProgress) }
+        pullLibrary(since, now, fullRescan = force)
+    }
+
+    /**
+     * Brings the cached library up to date. An explicit rescan, or a cache that cannot be pulled as changes, downloads
+     * the whole library after asking the server to rescan. Continue Watching is refreshed afterwards even when the pull
+     * fails, so the shelf never stays on an old copy.
+     */
+    private suspend fun pullLibrary(since: Long, now: Long, fullRescan: Boolean) {
+        val mode = if (fullRescan) LibraryMode.FULL else SyncPolicy.libraryMode(since, jellyfin.cachedLibraryCount(), now)
+        if (mode == LibraryMode.CHANGES) {
+            runLibrary { onProgress -> jellyfin.syncLibraryChanges(since, onProgress) }
+        } else {
+            // Asking the server to rescan is best effort: it needs admin rights, and the download below runs either way.
+            jellyfin.requestLibraryScan()
+            runLibrary { onProgress -> jellyfin.syncLibrary(onProgress) }
         }
+        jellyfin.refreshContinueWatching()
     }
 
     private suspend fun runLibrary(download: suspend ((Float?) -> Unit) -> Outcome<Int>) {
